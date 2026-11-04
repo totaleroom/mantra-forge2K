@@ -1,0 +1,24 @@
+version: '3.8'
+
+services:
+  mantra-forge:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: mantra-forge
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      - NODE_ENV=production
+      - PORT=3000
+      - DATABASE_URL=file:/app/prisma/dev.db?connection_limit=8&socket_timeout=10000
+      # Note: Define your Better Auth secret below or in a .env file
+      - BETTER_AUTH_SECRET=${BETTER_AUTH_SECRET:-your-super-secret-key-please-change-me}
+      - BETTER_AUTH_URL=${BETTER_AUTH_URL:-http://localhost:3000}
+    volumes:
+      # Mount the prisma directory to persist the SQLite database across container restarts
+      - mantra_db_data:/app/prisma
+
+volumes:
+  mantra_db_data:

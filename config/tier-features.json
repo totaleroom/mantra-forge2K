@@ -1,0 +1,53 @@
+{
+  "free": {
+    "prd": true,
+    "schema": true,
+    "agents": false,
+    "starterScaffold": false,
+    "costOptimizer": false,
+    "guardrails": false,
+    "telemetry": false,
+    "selfLearning": false,
+    "mcpServer": false,
+    "knowledgeBase": false,
+    "collabBranches": false,
+    "stackCustomize": false,
+    "ayuArchitect": false,
+    "goldenPaths": false,
+    "packHistory": false
+  },
+  "pro": {
+    "prd": true,
+    "schema": true,
+    "agents": true,
+    "starterScaffold": true,
+    "costOptimizer": true,
+    "guardrails": true,
+    "telemetry": false,
+    "selfLearning": false,
+    "mcpServer": true,
+    "knowledgeBase": true,
+    "collabBranches": true,
+    "stackCustomize": true,
+    "ayuArchitect": true,
+    "goldenPaths": true,
+    "packHistory": true
+  },
+  "team": {
+    "prd": true,
+    "schema": true,
+    "agents": true,
+    "starterScaffold": true,
+    "costOptimizer": true,
+    "guardrails": true,
+    "telemetry": true,
+    "selfLearning": true,
+    "mcpServer": true,
+    "knowledgeBase": true,
+    "collabBranches": true,
+    "stackCustomize": true,
+    "ayuArchitect": true,
+    "goldenPaths": true,
+    "packHistory": true
+  }
+}

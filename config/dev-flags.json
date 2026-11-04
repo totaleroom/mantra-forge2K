@@ -1,0 +1,37 @@
+{
+  "global": {
+    "showDebugLogs": false,
+    "bypassValidationWarnings": false,
+    "autoMcpSync": true,
+    "mantraEngineStatus": "active",
+    "routingStrategy": "quality-optimized"
+  },
+  "free": {
+    "simulatedDelayMeta": 600,
+    "simulatedDelayFile": 450,
+    "maxTokenMultiplier": 1,
+    "aiTemperature": 0.7,
+    "aiMaxOutputTokens": 2500,
+    "enableContextCompression": false,
+    "enableSelfCorrection": false,
+    "allowedMcps": {
+      "memori": false,
+      "chromeDevtools": false,
+      "agentBrowserMcp": false
+    }
+  },
+  "team": {
+    "simulatedDelayMeta": 0,
+    "simulatedDelayFile": 0,
+    "maxTokenMultiplier": 2,
+    "aiTemperature": 0.4,
+    "aiMaxOutputTokens": 8000,
+    "enableContextCompression": true,
+    "enableSelfCorrection": true,
+    "allowedMcps": {
+      "memori": true,
+      "chromeDevtools": true,
+      "agentBrowserMcp": true
+    }
+  }
+}
