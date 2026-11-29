@@ -135,40 +135,40 @@ export default function StackParameterDrawer({
 
   return (
     <>
-      <div className="border border-museum-gray rounded-xl bg-surface-container-lowest overflow-hidden transition-all shadow-2xs">
+      <div className="border border-museum-gray rounded-xl bg-surface-container-lowest overflow-hidden shadow-2xs min-w-0">
         {/* Header / Toggle Button */}
-        <div className="w-full px-3.5 py-2.5 flex items-center justify-between bg-surface-container/30 hover:bg-surface-container/60 transition-colors text-xs font-mono-code text-on-background">
+        <div className="w-full px-3.5 py-2.5 flex items-center justify-between bg-surface-container/30 hover:bg-surface-container/60 transition-colors text-xs font-body-md text-on-background">
           <button
             type="button"
             onClick={() => setIsOpen(!isOpen)}
-            className="flex-1 flex items-center gap-2 text-left cursor-pointer truncate mr-2"
+            className="flex-1 flex items-center gap-2 text-left min-w-0 cursor-pointer mr-2"
           >
             <Sliders className="w-3.5 h-3.5 text-primary shrink-0" />
-            <div className="flex flex-col truncate">
-              <span className="font-bold tracking-tight uppercase text-[11px] truncate">
-                Stack & Architecture
+            <div className="flex flex-col min-w-0">
+              <span className="font-semibold text-xs truncate">
+                Stack
               </span>
-              <span className="text-[10px] text-secondary truncate">
+              <span className="text-[11px] text-secondary truncate">
                 {COMPREHENSIVE_STACK_OPTIONS.appTypes.find(a => a.id === selectedAppType)?.label || 'B2B SaaS'} • {COMPREHENSIVE_STACK_OPTIONS.frontends.find(f => f.id === selectedFrontend)?.label || 'React'}
               </span>
             </div>
           </button>
 
-          <div className="flex items-center gap-2 shrink-0">
-            {/* Knowledge Library Button */}
+          <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
               onClick={(e) => openTechDoc('reactVite', e)}
-              className="px-2 py-1 rounded-lg bg-primary/10 hover:bg-primary/20 text-primary border border-primary/20 text-[10px] font-bold flex items-center gap-1 cursor-pointer transition-colors"
-              title="Buka Perpustakaan Pengetahuan & Edukasi Stack untuk Pemula"
+              className="px-2 py-1 rounded-lg bg-primary/10 hover:bg-primary/20 text-primary border border-primary/20 text-[11px] font-medium flex items-center gap-1 cursor-pointer transition-colors"
+              title="Panduan Stack"
             >
               <BookOpen className="w-3 h-3" />
-              <span className="hidden sm:inline">Knowledge</span>
+              <span className="hidden sm:inline">Docs</span>
             </button>
 
             <button
               type="button"
               onClick={() => setIsOpen(!isOpen)}
+              aria-label={isOpen ? 'Tutup parameter stack' : 'Buka parameter stack'}
               className="p-1 rounded text-secondary hover:text-on-background cursor-pointer"
             >
               {isOpen ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
@@ -178,23 +178,7 @@ export default function StackParameterDrawer({
 
         {/* Expanded Drawer with Scroll Containment */}
         {isOpen && (
-          <div className="p-3.5 space-y-4 border-t border-museum-gray/60 animate-fade-in text-xs font-mono-code max-h-[500px] overflow-y-auto scrollbar-thin">
-            {/* Knowledge Banner */}
-            <div className="p-2.5 rounded-xl bg-primary/5 border border-primary/15 flex items-center justify-between gap-2 text-on-background">
-              <div className="flex items-center gap-2 text-[11px] truncate">
-                <Sparkles className="w-3.5 h-3.5 text-primary shrink-0" />
-                <span className="text-secondary truncate">
-                  Klik ikon <span className="text-primary font-bold">ℹ</span> pada setiap opsi untuk panduan pemula.
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={(e) => openTechDoc('reactVite', e)}
-                className="text-[10px] text-primary font-bold hover:underline shrink-0 cursor-pointer"
-              >
-                Buka Semua
-              </button>
-            </div>
+          <div className="p-3.5 space-y-4 border-t border-museum-gray/60 text-xs font-body-md max-h-[420px] overflow-y-auto overflow-x-hidden product-scroll">
 
             {/* 1. SCALE TARGET */}
             <div className="space-y-1.5">

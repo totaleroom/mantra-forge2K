@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import {
-  X,
   ExternalLink,
   Check,
   Copy,
@@ -11,6 +10,7 @@ import {
   Key,
   FolderGit2
 } from 'lucide-react';
+import StudioDialog from './ui/StudioDialog';
 import { authClient } from '../../lib/auth-client.js';
 
 function GithubIcon({ className = 'w-4 h-4' }) {
@@ -103,34 +103,16 @@ export default function GitHubExportModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-150">
-      <div className="w-full max-w-lg bg-surface border border-museum-gray rounded-2xl shadow-2xl overflow-hidden flex flex-col font-sans">
-        {/* Header */}
-        <div className="px-6 py-4 border-b border-museum-gray/60 flex items-center justify-between bg-surface-container-low/40">
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-black text-white flex items-center justify-center shadow-xs">
-              <GithubIcon className="w-4 h-4" />
-            </div>
-            <div>
-              <h2 className="text-sm font-bold text-on-background tracking-tight">
-                Export to GitHub
-              </h2>
-              <p className="text-[11px] text-secondary">
-                Push your generated application directly to a GitHub repository
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1 rounded-lg text-secondary hover:text-on-background hover:bg-surface-container transition-colors cursor-pointer"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-
-        {/* Body */}
-        <div className="p-6 space-y-4 text-xs">
+    <StudioDialog
+      isOpen={isOpen}
+      onClose={onClose}
+      title="Export to GitHub"
+      subtitle="Push your generated application directly to a GitHub repository"
+      icon={<GithubIcon className="w-4 h-4" />}
+      maxWidth="max-w-lg"
+    >
+      {/* Body */}
+      <div className="p-6 space-y-4 text-xs">
           {exportResult ? (
             /* Success View */
             <div className="space-y-4 py-2">
@@ -345,8 +327,7 @@ export default function GitHubExportModal({
               </div>
             </form>
           )}
-        </div>
       </div>
-    </div>
+    </StudioDialog>
   );
 }

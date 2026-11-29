@@ -1,5 +1,6 @@
 import React from 'react';
-import { X, Sparkles, MessageSquare, LayoutDashboard, Smartphone, Bot, ArrowRight, Check, Shield, Database } from 'lucide-react';
+import { Sparkles, MessageSquare, LayoutDashboard, Smartphone, Bot, ArrowRight, Check, Shield, Database } from 'lucide-react';
+import StudioDialog from './ui/StudioDialog';
 
 export const STARTER_TEMPLATES = [
   {
@@ -69,58 +70,51 @@ export const STARTER_TEMPLATES = [
 ];
 
 export default function OnboardingTemplatesModal({ isOpen, onClose, onSelectTemplate }) {
-  if (!isOpen) return null;
-
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fade-in">
-      <div className="w-full max-w-4xl max-h-[90vh] bg-surface border border-museum-gray rounded-2xl shadow-2xl flex flex-col overflow-hidden relative">
-        {/* Top Header */}
-        <div className="p-6 pb-4 border-b border-museum-gray/60 bg-surface-container/30 flex items-center justify-between">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2">
-              <span className="font-mono-code text-[11px] font-bold tracking-wider text-primary uppercase flex items-center gap-1.5">
-                <Sparkles className="w-3.5 h-3.5 text-primary" />
-                Mantra Forge / Quick Start Onboarding
-              </span>
-            </div>
-            <h2 className="font-display-xl text-2xl font-bold text-on-background">
-              Choose an Architecture Template or Start Fresh
-            </h2>
-            <p className="font-body-sm text-xs text-secondary max-w-2xl">
-              Learn how modern SaaS tech stacks align. Select a pre-configured architecture archetype below, or customize directly in the studio.
-            </p>
-          </div>
-
+    <StudioDialog
+      isOpen={isOpen}
+      onClose={onClose}
+      title="Choose an Architecture Template or Start Fresh"
+      subtitle="Learn how modern SaaS tech stacks align. Select a pre-configured architecture archetype below, or customize directly in the studio."
+      icon={<Sparkles className="w-4 h-4" />}
+      badge="Quick Start"
+      maxWidth="max-w-4xl"
+      footer={
+        <div className="flex items-center justify-between gap-4 flex-wrap">
+          <span className="text-xs font-body-md text-secondary">
+            Tip: Kamu bisa membuka daftar template kapan saja lewat menu Export / Templates di header.
+          </span>
           <button
             type="button"
             onClick={onClose}
-            className="p-2 rounded-xl text-secondary hover:text-on-background hover:bg-surface-container transition-colors cursor-pointer"
-            aria-label="Close"
+            className="min-h-[36px] px-4 py-1.5 rounded-xl border border-museum-gray bg-surface-container-lowest hover:bg-surface-container text-xs font-body-md font-semibold cursor-pointer transition-colors"
           >
-            <X className="w-5 h-5" />
+            Start with Blank Slate
           </button>
         </div>
+      }
+    >
 
         {/* 3-Step Guide Banner */}
-        <div className="px-6 py-3 bg-primary/5 border-b border-museum-gray/40 flex items-center justify-between flex-wrap gap-4 text-xs font-mono-code text-on-background">
+        <div className="px-6 py-3 bg-primary/5 border-b border-museum-gray/60 flex items-center justify-between flex-wrap gap-3 text-xs font-body-md font-medium text-on-background">
           <div className="flex items-center gap-2">
-            <span className="w-5 h-5 rounded-full bg-primary text-white flex items-center justify-center font-bold text-[10px]">1</span>
+            <span className="w-5 h-5 rounded-full bg-primary text-white flex items-center justify-center font-mono-code tabular-nums font-semibold text-[11px]">1</span>
             <span>Define Intent & Stack</span>
           </div>
-          <span className="text-secondary/40 hidden sm:inline">→</span>
+          <span className="text-secondary/50 hidden sm:inline">→</span>
           <div className="flex items-center gap-2">
-            <span className="w-5 h-5 rounded-full bg-surface-container border border-museum-gray text-on-background flex items-center justify-center font-bold text-[10px]">2</span>
-            <span>Autonomous Blueprint & Code</span>
+            <span className="w-5 h-5 rounded-full bg-surface-container border border-museum-gray text-on-background flex items-center justify-center font-mono-code tabular-nums font-semibold text-[11px]">2</span>
+            <span>Blueprint & Code</span>
           </div>
-          <span className="text-secondary/40 hidden sm:inline">→</span>
+          <span className="text-secondary/50 hidden sm:inline">→</span>
           <div className="flex items-center gap-2">
-            <span className="w-5 h-5 rounded-full bg-surface-container border border-museum-gray text-on-background flex items-center justify-center font-bold text-[10px]">3</span>
-            <span>Sandbox Test & Export Pack</span>
+            <span className="w-5 h-5 rounded-full bg-surface-container border border-museum-gray text-on-background flex items-center justify-center font-mono-code tabular-nums font-semibold text-[11px]">3</span>
+            <span>Sandbox & Export</span>
           </div>
         </div>
 
         {/* Templates Grid */}
-        <div className="flex-1 overflow-y-auto p-6 grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div className="flex-1 overflow-y-auto p-6 grid grid-cols-1 md:grid-cols-2 gap-4 product-scroll">
           {STARTER_TEMPLATES.map((tmpl) => {
             const IconComponent = tmpl.icon;
             return (
@@ -130,14 +124,14 @@ export default function OnboardingTemplatesModal({ isOpen, onClose, onSelectTemp
                   if (onSelectTemplate) onSelectTemplate(tmpl);
                   onClose();
                 }}
-                className="group p-5 rounded-2xl bg-surface-container-lowest border border-museum-gray hover:border-primary/50 hover:shadow-[0_4px_24px_rgba(255,68,0,0.08)] transition-all cursor-pointer flex flex-col justify-between"
+                className="group p-5 rounded-2xl bg-surface-container-lowest border border-museum-gray hover:border-primary/50 hover:shadow-sm transition-colors cursor-pointer flex flex-col justify-between"
               >
                 <div>
                   <div className="flex items-center justify-between mb-3">
                     <div className="w-10 h-10 rounded-xl bg-surface-container flex items-center justify-center group-hover:bg-primary/10 transition-colors">
                       <IconComponent className="w-5 h-5 text-primary" />
                     </div>
-                    <span className="text-[10px] font-mono-code font-bold px-2.5 py-0.5 rounded-full bg-surface-container text-secondary border border-museum-gray group-hover:border-primary/30 group-hover:text-primary transition-all">
+                    <span className="text-[11px] font-body-md font-medium px-2.5 py-0.5 rounded-full bg-surface-container text-secondary border border-museum-gray group-hover:border-primary/30 group-hover:text-primary transition-colors">
                       {tmpl.badge}
                     </span>
                   </div>
@@ -145,32 +139,32 @@ export default function OnboardingTemplatesModal({ isOpen, onClose, onSelectTemp
                   <h3 className="font-display-xl text-base font-bold text-on-background group-hover:text-primary transition-colors mb-1.5">
                     {tmpl.title}
                   </h3>
-                  <p className="font-body-sm text-xs text-secondary leading-relaxed mb-4">
+                  <p className="font-body-md text-xs text-secondary leading-relaxed mb-4">
                     {tmpl.description}
                   </p>
 
-                  <div className="p-3 rounded-xl bg-surface-container/40 border border-museum-gray/60 space-y-1.5 text-[11px] font-mono-code mb-3">
+                  <div className="p-3 rounded-xl bg-surface-container/50 border border-museum-gray/70 space-y-1.5 text-xs font-body-md mb-3">
                     <div className="flex items-center justify-between text-secondary">
-                      <span>Stack:</span>
-                      <span className="font-semibold text-on-background">{tmpl.stack.db}</span>
+                      <span>Stack</span>
+                      <span className="font-medium text-on-background">{tmpl.stack.db}</span>
                     </div>
                     <div className="flex items-center justify-between text-secondary">
-                      <span>Auth:</span>
-                      <span className="font-semibold text-on-background">{tmpl.stack.auth}</span>
+                      <span>Auth</span>
+                      <span className="font-medium text-on-background">{tmpl.stack.auth}</span>
                     </div>
                     <div className="flex items-center justify-between text-secondary">
-                      <span>Target Scale:</span>
-                      <span className="font-semibold text-primary">{tmpl.stack.scale}</span>
+                      <span>Target Scale</span>
+                      <span className="font-mono-code tabular-nums font-medium text-primary">{tmpl.stack.scale}</span>
                     </div>
                   </div>
                 </div>
 
-                <div className="pt-2 flex items-center justify-between border-t border-museum-gray/40">
-                  <span className="text-[10px] font-mono-code text-secondary italic">
+                <div className="pt-3 flex items-center justify-between gap-3 border-t border-museum-gray/50">
+                  <span className="text-[11px] font-body-md text-secondary leading-relaxed line-clamp-2">
                     {tmpl.rationale}
                   </span>
-                  <span className="inline-flex items-center gap-1 text-xs font-mono-code font-bold text-primary group-hover:translate-x-0.5 transition-transform">
-                    <span>Ignite</span>
+                  <span className="inline-flex items-center gap-1 text-xs font-body-md font-semibold text-primary shrink-0">
+                    <span>Pilih</span>
                     <ArrowRight className="w-3.5 h-3.5" />
                   </span>
                 </div>
@@ -178,21 +172,6 @@ export default function OnboardingTemplatesModal({ isOpen, onClose, onSelectTemp
             );
           })}
         </div>
-
-        {/* Footer */}
-        <div className="p-4 px-6 border-t border-museum-gray bg-surface-container/20 flex items-center justify-between">
-          <span className="text-xs font-mono-code text-secondary">
-            Tip: You can re-open this anytime using the <span className="font-bold text-on-background">Templates</span> button in the top navigation.
-          </span>
-          <button
-            type="button"
-            onClick={onClose}
-            className="px-4 py-2 rounded-xl border border-museum-gray hover:bg-surface-container text-xs font-mono-code font-semibold cursor-pointer transition-colors"
-          >
-            Start with Blank Slate
-          </button>
-        </div>
-      </div>
-    </div>
+    </StudioDialog>
   );
 }

@@ -327,7 +327,7 @@ export function GenerationProvider({ children }) {
       const irResult = checkIRConsistency(gen, m, tags);
       if (!irResult.valid && billingTier !== 'free') {
         addLog(`IR refresh: ${irResult.detail}`);
-        for (const key of ['prisma_schema', 'schema_md', 'server_routes_resource', 'api_client', 'src_resource_list']) {
+        for (const key of ['prisma_schema', 'schema_md', 'openapi_yaml', 'server_routes_resource', 'api_client', 'src_resource_list']) {
           const fixed = buildDeterministicScaffold(key, m, tags, idea, { ...gen });
           if (fixed) gen[key] = fixed;
         }

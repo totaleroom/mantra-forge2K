@@ -43,11 +43,12 @@ export function buildExportReadme(pack, branch, mcpBase = '') {
     lines.push(
       'Connect Mantra Forge MCP in Cursor via `.cursor/mcp.json` (included).',
       'Generate your personal MCP token in Mantra Forge → Settings → MCP Console.',
-      `SSE URL pattern: \`${base}/api/mcp?token=<your-mcp-token>\``,
+      `Streamable HTTP endpoint: \`${base}/mcp\` (Header: \`Authorization: Bearer <your-mcp-token>\`)`,
+      `Legacy SSE fallback URL: \`${base}/api/mcp?token=<your-mcp-token>\``,
       '',
     );
   } else {
-    lines.push('See Mantra Forge Settings → MCP Console for connection URL.', '');
+    lines.push('See Mantra Forge Settings → MCP Console for Streamable HTTP (/mcp) and token setup.', '');
   }
 
   lines.push(
@@ -100,7 +101,9 @@ export function buildExportManifest(pack, branchFiles, readiness = {}) {
       ],
       mcp: {
         configPath: '.cursor/mcp.json',
-        note: 'Append ?token=<mcp-token> to SSE URL after generating token in Mantra Forge.',
+        transport: 'streamable-http',
+        endpoint: '/mcp',
+        note: 'Set Authorization: Bearer <mcp-token> header in .cursor/mcp.json after generating token in Mantra Forge.',
       },
     },
     null,

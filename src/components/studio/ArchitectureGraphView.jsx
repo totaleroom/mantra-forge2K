@@ -157,9 +157,9 @@ export default function ArchitectureGraphView({
             <button
               type="button"
               onClick={() => setActiveTab('graph')}
-              className={`flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-mono-code transition-all cursor-pointer ${
+              className={`flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-body-md font-medium transition-colors cursor-pointer ${
                 activeTab === 'graph'
-                  ? 'bg-surface-container-lowest text-primary border border-museum-gray shadow-xs font-semibold'
+                  ? 'bg-surface-container-lowest text-primary border border-museum-gray shadow-xs'
                   : 'text-secondary hover:text-on-background'
               }`}
             >
@@ -169,9 +169,9 @@ export default function ArchitectureGraphView({
             <button
               type="button"
               onClick={() => setActiveTab('contract')}
-              className={`flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-mono-code transition-all cursor-pointer ${
+              className={`flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-body-md font-medium transition-colors cursor-pointer ${
                 activeTab === 'contract'
-                  ? 'bg-surface-container-lowest text-primary border border-museum-gray shadow-xs font-semibold'
+                  ? 'bg-surface-container-lowest text-primary border border-museum-gray shadow-xs'
                   : 'text-secondary hover:text-on-background'
               }`}
             >
@@ -180,11 +180,11 @@ export default function ArchitectureGraphView({
             </button>
           </div>
 
-          <div className="hidden sm:flex items-center gap-2 text-xs font-mono-code text-secondary">
-            <span className="px-2 py-0.5 rounded-md bg-surface-container border border-museum-gray text-[11px]">
+          <div className="hidden sm:flex items-center gap-2 text-xs font-body-md text-secondary">
+            <span className="px-2 py-0.5 rounded-md bg-surface-container border border-museum-gray text-[11px] font-mono-code tabular-nums">
               {nodes.length} Nodes
             </span>
-            <span className="px-2 py-0.5 rounded-md bg-surface-container border border-museum-gray text-[11px]">
+            <span className="px-2 py-0.5 rounded-md bg-surface-container border border-museum-gray text-[11px] font-mono-code tabular-nums">
               {edges.length} Edges
             </span>
           </div>
@@ -387,20 +387,20 @@ export default function ArchitectureGraphView({
 
                       {/* Node Name & Tech */}
                       <div>
-                        <div className="text-xs font-semibold text-on-background truncate">
+                        <div className="text-xs font-body-md font-semibold text-on-background truncate">
                           {node.label}
                         </div>
-                        <div className="text-[11px] font-mono-code text-secondary truncate">
+                        <div className="text-[11px] font-body-md text-secondary truncate">
                           {node.tech}
                         </div>
                       </div>
 
                       {/* Node Footer: Endpoint summary */}
-                      <div className="flex items-center justify-between text-[10px] font-mono-code text-secondary pt-1.5 border-t border-museum-gray/60">
+                      <div className="flex items-center justify-between text-[10px] font-body-md text-secondary pt-1.5 border-t border-museum-gray/60">
                         <span className="truncate">
                           {node.role || `${node.endpoints?.length || 0} routes`}
                         </span>
-                        <Radio className="w-3 h-3 text-primary animate-pulse" />
+                        <Radio className="w-3 h-3 text-primary" />
                       </div>
                     </div>
                   </foreignObject>
@@ -410,9 +410,9 @@ export default function ArchitectureGraphView({
           </div>
         ) : (
           /* Contracts & Entities Tab */
-          <div className="p-5 h-full overflow-y-auto space-y-6">
+          <div className="p-5 h-full overflow-y-auto space-y-6 product-scroll">
             <div>
-              <h3 className="text-sm font-semibold text-on-background font-mono-code mb-2 flex items-center gap-2">
+              <h3 className="text-sm font-bold text-on-background font-display-xl mb-2 flex items-center gap-2">
                 <Table className="w-4 h-4 text-primary" />
                 <span>Data Schema Entities ({contract?.entities?.length || 0})</span>
               </h3>
@@ -447,7 +447,7 @@ export default function ArchitectureGraphView({
             </div>
 
             <div>
-              <h3 className="text-sm font-semibold text-on-background font-mono-code mb-2 flex items-center gap-2">
+              <h3 className="text-sm font-bold text-on-background font-display-xl mb-2 flex items-center gap-2">
                 <FileCode2 className="w-4 h-4 text-emerald-600" />
                 <span>API Route Endpoints ({contract?.endpoints?.length || 0})</span>
               </h3>
@@ -493,7 +493,7 @@ export default function ArchitectureGraphView({
             >
               <div className="flex items-center justify-between mb-3 pb-2 border-b border-museum-gray">
                 <div className="flex items-center gap-2">
-                  <span className="text-xs font-bold text-on-background font-mono-code">
+                  <span className="text-xs font-bold text-on-background font-display-xl">
                     {selectedNode.label}
                   </span>
                 </div>
@@ -507,21 +507,21 @@ export default function ArchitectureGraphView({
                 </button>
               </div>
 
-              <div className="space-y-2.5 text-xs font-mono-code">
+              <div className="space-y-2.5 text-xs font-body-md">
                 <div>
-                  <span className="text-secondary/70 text-[10px] font-bold uppercase tracking-wider">TECH STACK</span>
+                  <span className="text-secondary text-[10px] font-semibold uppercase tracking-wider">Tech Stack</span>
                   <div className="text-on-background font-medium">{selectedNode.tech}</div>
                 </div>
                 {selectedNode.port && (
                   <div>
-                    <span className="text-secondary/70 text-[10px] font-bold uppercase tracking-wider">EPHEMERAL PORT</span>
-                    <div className="text-primary font-bold">:{selectedNode.port}</div>
+                    <span className="text-secondary text-[10px] font-semibold uppercase tracking-wider">Port</span>
+                    <div className="text-primary font-mono-code font-semibold">:{selectedNode.port}</div>
                   </div>
                 )}
                 {selectedNode.role && (
                   <div>
-                    <span className="text-secondary/70 text-[10px] font-bold uppercase tracking-wider">ROLE RESPONSIBILITY</span>
-                    <div className="text-secondary text-[11px]">{selectedNode.role}</div>
+                    <span className="text-secondary text-[10px] font-semibold uppercase tracking-wider">Responsibility</span>
+                    <div className="text-secondary text-xs">{selectedNode.role}</div>
                   </div>
                 )}
                 {selectedNode.endpoints && selectedNode.endpoints.length > 0 && (

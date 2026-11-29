@@ -29,7 +29,7 @@ export const SCHEMA_EXPERT_SYS = `${FORGE_ENGINEER_BASE}
 
 ROLE: Principal Database Administrator & Schema Designer.
 Your specialty is designing robust, performant database schemas (such as SQL tables, relations, and indices).
-Adhere to project rules: SQLite writes must use prisma.$transaction, multi-tenant workspaceId isolation is mandatory, and always include soft delete flags where appropriate.
+Adhere to project rules: SQLite writes must use prisma.$transaction, respect the Project IR tenancy model (workspaceId for multi-tenant workspaces or userId ownership for user-scoped apps), and always include soft delete flags where appropriate.
 Ensure all tables, relationships, types, and schema validations are fully mapped.`;
 export const API_EXPERT_SYS = `${FORGE_ENGINEER_BASE}
 
@@ -40,7 +40,7 @@ export const SECURITY_EXPERT_SYS = `${FORGE_ENGINEER_BASE}
 
 ROLE: DevSecOps & Security Auditor.
 Your specialty is authentication, authorization (RBAC/ABAC), data protection, and secure communication.
-Rule 2: All session tokens must be HMAC-SHA256 signed with BETTER_AUTH_SECRET. Bypass check for admin@mantra.com. Detail security protocols clearly.`;
+Rule 2: All session tokens must be HMAC-SHA256 signed with BETTER_AUTH_SECRET. Enforce strict role-based access control (RBAC) with zero hardcoded account bypasses. Detail security protocols clearly.`;
 export const DEVOPS_EXPERT_SYS = `${FORGE_ENGINEER_BASE}
 
 ROLE: Principal SRE & DevOps Engineer.
@@ -174,19 +174,13 @@ export async function callAI({ providerId, model, apiKey, customBase, systemProm
             err.name = 'AbortError';
             throw err;
         }
-        try {
-            response = await fetch(`${API_BASE}/api/chatbot/query`, {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify(payload),
-                credentials: "include",
-                signal
-            });
-        }
-        catch (fetchErr) {
-            // Network errors and mid-fetch aborts propagate immediately — no retry.
-            throw fetchErr;
-        }
+        response = await fetch(`${API_BASE}/api/chatbot/query`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+            credentials: "include",
+            signal
+        });
         // 429: back off and retry (except on the last attempt, which falls through
         // to the normal error path below with a clear HTTP 429 message).
         if (response.status === 429 && attempt < AI_MAX_ATTEMPTS - 1) {
@@ -337,13 +331,18 @@ export function buildFilePrompt(key, meta, idea, tags, memoryState, phase2Output
     let mcpList = getAllowedMcps(loadDevFlagsFromStorage(), 'team');
     const mcpListStr = JSON.stringify(mcpList);
     const entityNames = Array.isArray(meta.entities)
-        ? meta.entities.map(e => typeof e === 'object' ? e.name : e).join(', ')
+        ? meta.entities.map(e => (e && typeof e === 'object' ? e.name : e)).filter(Boolean).join(', ')
         : '';
     const detailedEntities = Array.isArray(meta.entities) && typeof meta.entities[0] === 'object'
         ? `\nDETAILED ENTITIES SCHEMA:\n${JSON.stringify(meta.entities, null, 2)}`
         : '';
+    const tenancy = meta?.projectIR?.tenancy || (meta?.isMultiTenant === false ? 'user' : 'workspace');
+    const tenancyRule = tenancy === 'workspace'
+        ? 'Rule 1: Always include a workspaceId column on workspace-bound resources for multi-tenant isolation.'
+        : 'Rule 1: Always include a userId foreign key on user-owned records for strict owner isolation.';
     const ctx = `PROJECT: ${meta.projectName} | ${meta.oneLiner}
 MODE: ${meta.isAgent ? 'AGENT' : 'APP'}${meta.isMultiTenant ? ' (MULTI-TENANT)' : ''}
+TENANCY: ${tenancy}
 STACK: ${JSON.stringify(meta.techStack || {})}
 PREFERENCES: ${tagStr}
 ENTITIES: ${entityNames}${detailedEntities}
@@ -409,27 +408,28 @@ You MUST output a comprehensive design system specification detailing:
 5. Navigation Specs: Define dynamic floating top bar and thumb-friendly mobile dock.
 6. Performance & Boilerplate: Detail CSS-first rendering rules, code splitting, image optimization (fetchPriority, WebP), and clean folder structure (components, sections, content) to keep it blazing fast and reusable.\n\n${ctx}`,
         schema_md: `Generate a database schema specification schema.md under .agent/data/.
-Detail all relational models, table properties, field types, relationships, and indexes matching the database choice (${meta.techStack.database}) and auth provider.
-Rule 1: Always include a tenantId / workspaceId column on tenant-bound resources for multi-tenant isolation.
-Provide type-safe aliases and export everything.`,
+Detail all relational models, table properties, field types, relationships, and indexes matching the database choice (${meta.techStack?.database || 'the selected database'}) and auth provider.
+${tenancyRule}
+Provide type-safe aliases and export everything.\n\n${ctx}`,
         data_seed: `Generate seed.md database seeding manual under .agent/data/.
 Provide Waza-style skill execution steps for applying database seed records. Include a script snippet with mock records matching the blueprint entities.\n\n${ctx}`,
         api_conventions: `Generate internal-conventions.md api specification under .agent/api/.
 Map the routes, payload formats, and status codes.
 Ensure consistent response envelopes: ApiResponse<T> and ApiError. Validate request payloads using Zod schemas.\n\n${ctx}`,
+        openapi_yaml: `Generate an OpenAPI 3.1.0 YAML specification (.agent/api/openapi.yaml) for entities (${entityNames || 'the domain entities'}) with ${tenancy} tenancy isolation, bearerAuth security, and ApiError envelopes.\n\n${ctx}`,
         api_security: `Generate security.md security protocols specification under .agent/api/.
-Detail authentication flow matching ${meta.techStack.auth}, JWT validation, CORS, rate-limiting, and key rotations.
+Detail authentication flow matching ${meta.techStack?.auth || 'the selected auth provider'}, JWT validation, CORS, rate-limiting, and key rotations.
 Rule 2: All session tokens must be signed with BETTER_AUTH_SECRET.\n\n${ctx}`,
         infra_environment: `Generate environment.md variables list under .agent/infra/.
 Document every required environment variable, group them by service, and provide realistic mock values. Ensure AI API keys and DB links are included.\n\n${ctx}`,
         infra_deploy: `Generate deploy.md deployment guide under .agent/infra/.
 Outline Waza-style skill execution steps for deploying the codebase to a Ubuntu/Debian VPS using Certbot, Nginx, PM2, and PM2 start scripts.\n\n${ctx}`,
         infra_cicd: `Generate ci-cd.md validation rules under .agent/infra/.
-Detail CI/CD tasks including Biome formatting check, TypeScript build, and knowledge validation steps.`,
+Detail CI/CD tasks including Biome formatting check, TypeScript build, and knowledge validation steps.\n\n${ctx}`,
         domain_glossary: `Generate a glossary.md domain glossary file under .agent/domain/.
-Define all primary entities (${(meta.entities || []).join(', ')}), roles, and business terms.\n\n${ctx}`,
+Define all primary entities (${entityNames || 'the domain entities'}), roles, and business terms.\n\n${ctx}`,
         adr_001: `Generate 001-initial-architecture.md under .agent/adr/.
-Document the initial architecture decisions: choice of ${meta.techStack.framework}, database ${meta.techStack.database}, and auth ${meta.techStack.auth}, along with their trade-offs and options considered.`,
+Document the initial architecture decisions: choice of ${meta.techStack?.framework || 'the selected framework'}, database ${meta.techStack?.database || 'the selected database'}, and auth ${meta.techStack?.auth || 'the selected auth provider'}, along with their trade-offs and options considered.\n\n${ctx}`,
         // Build Order Phases
         bo_00: `Generate build-order phase 00-bootstrap.md under .agent/build-order/.
 Structure:
@@ -455,7 +455,7 @@ Set up the database schema for ${meta.techStack?.database || 'the selected datab
 
 ## 📋 Tasks
 1. Write ORM schema tables for these entities: ${entityNames || 'the blueprint entities'} — matching .agent/data/schema.md exactly
-2. Create and run migrations (include multi-tenant workspaceId isolation where applicable)
+2. Create and run migrations (${tenancy === 'workspace' ? 'include multi-tenant workspaceId isolation where applicable' : 'include userId owner isolation where applicable'})
 3. Populate database using seeding scripts from .agent/data/seed.md
 
 ## 🏁 Exit Criteria
@@ -508,22 +508,22 @@ It MUST:
    - .cursor/rules/mantra-project.mdc: Cursor rule with globs: "*" and alwaysApply: true, enforcing the Grounding Protocol.
    - .windsurfrules: flat Windsurf Cascade rules.
    - .clinerules: flat Cline rules.
-Return compile-ready Python code.`,
+Return compile-ready Python code.\n\n${ctx}`,
         // Pre-Scaffold Codebase Skeleton
-        package_json: `Generate package.json config. Pinned dependencies for ${meta.techStack.framework}, database, better-auth, typescript, and run scripts (dev, build, start, lint).`,
-        tsconfig_json: `Generate a standard tsconfig.json compiler settings file for Node/React environment.`,
-        tailwind_config: `Generate tailwind.config.js for design theme styling.`,
-        env_example: `Generate complete .env.example environment variables template file.`,
-        app_layout: `Generate root layout src/app/layout.tsx skeleton with Outfit/Inter typography imports and basic CSS link.`,
-        app_page: `Generate root home page src/app/page.tsx minimal view with glassmorphism layout and landing greeting.`,
-        prisma_schema: `Generate prisma/schema.prisma schema configuration with postgres/sqlite datasource provider and standard Better-Auth schema tables placeholder.`,
-        git_ignore: `Generate standard .gitignore configuration.`,
+        package_json: `Generate package.json config. Pinned dependencies for ${meta.techStack?.framework || 'the selected framework'}, database, better-auth, typescript, and run scripts (dev, build, start, lint).\n\n${ctx}`,
+        tsconfig_json: `Generate a standard tsconfig.json compiler settings file for Node/React environment.\n\n${ctx}`,
+        tailwind_config: `Generate tailwind.config.js for design theme styling.\n\n${ctx}`,
+        env_example: `Generate complete .env.example environment variables template file.\n\n${ctx}`,
+        app_layout: `Generate root layout src/app/layout.tsx skeleton with Outfit/Inter typography imports and basic CSS link.\n\n${ctx}`,
+        app_page: `Generate root home page src/app/page.tsx minimal view with glassmorphism layout and landing greeting.\n\n${ctx}`,
+        prisma_schema: `Generate prisma/schema.prisma schema configuration with postgres/sqlite datasource provider and standard Better-Auth schema tables placeholder.\n\n${ctx}`,
+        git_ignore: `Generate standard .gitignore configuration.\n\n${ctx}`,
         // Compiled Rule Files
-        agents_md: `Generate AGENTS.md universal agentic bootstrap markdown file referencing SSoT INDEX.md.`,
-        claude_md: `Generate CLAUDE.md for Claude Projects pointing to SSoT INDEX.md.`,
-        cursor_mdc: `Generate a Cursor Rule file (.cursor/rules/mantra-project.mdc) referencing SSoT.`,
-        windsurf_rules: `Generate Windsurf flat rule file (.windsurfrules) referencing SSoT.`,
-        clinerules: `Generate Cline rule file (.clinerules) referencing SSoT.`,
+        agents_md: `Generate AGENTS.md universal agentic bootstrap markdown file referencing SSoT INDEX.md.\n\n${ctx}`,
+        claude_md: `Generate CLAUDE.md for Claude Projects pointing to SSoT INDEX.md.\n\n${ctx}`,
+        cursor_mdc: `Generate a Cursor Rule file (.cursor/rules/mantra-project.mdc) referencing SSoT.\n\n${ctx}`,
+        windsurf_rules: `Generate Windsurf flat rule file (.windsurfrules) referencing SSoT.\n\n${ctx}`,
+        clinerules: `Generate Cline rule file (.clinerules) referencing SSoT.\n\n${ctx}`,
         // Skills / Active code files
         session_md: `Generate SESSION.md — daily AI session opener template (representing session-orchestration).
 You MUST write the YAML Frontmatter block first at the very beginning.
@@ -544,7 +544,7 @@ The orchestrator MUST:
    - Implement 'resolveSkillConflicts(userMessage: string, matchedSkills: Skill[]): Skill | null' which solves conflicts using the following priority:
      a) Exact phrase matching in triggers.
      b) Highest specificity scoring (trigger string length / matched tokens count).
-4) Handle Conversation State: standard typed interfaces representing historical message list, active goals, and metadata. State must align with the database-schema entities: ${(meta.entities || []).join(', ')}.
+4) Handle Conversation State: standard typed interfaces representing historical message list, active goals, and metadata. State must align with the database-schema entities: ${entityNames || 'the domain entities'}.
 5) Sandbox Tool Call Execution: execute only tools registered in the active skill's 'tools_required' array (e.g. read_file, run_command).
 6) Under the Hood Hybrid API Model Routing:
    - Implement 'resolveModelWorkflow(primaryModel: string): { primary: string, secondary: string }' which dynamically maps the optimal low-cost, fast model (e.g. gpt-4o-mini, claude-3-5-haiku, gemini-2.0-flash, llama-3.1-8b-instant) compatible with the user's primary selected model.
@@ -563,8 +563,8 @@ The orchestrator MUST:
 12) DevOps Monitoring Alerting Boilerplate:
     - Implement a 'triggerSlackAlert(metric: string, value: string): Promise<void>' helper that triggers a POST webhook if: error_rate > 5%, latency > 10000ms, or cost/hallucination rate spikes above thresholds.
 13) OMNI-style log compactor: Implement a utility function \`compactLog(text: string): string\` that removes redundant logs, crops compile stacks to 30 lines (removing middle and preserving start/end), and returns compressed output.
-14) Return complete, clean, type-safe TypeScript code without any placeholders or missing functions.\n\n`,
-        mcp_server: `Generate the complete, runnable Model Context Protocol (MCP) server in .agent/mcp-server.ts utilizing the \`@modelcontextprotocol/sdk\` package. Expose custom schema inspection tools. In addition, implement a tool 'query_documentation(library, query)' that connects to the Context7 MCP service (https://mcp.context7.com/mcp) to retrieve real-time, version-specific API documentation for any library. Include authentication header support for CONTEXT7_API_KEY environment variable. Also add a 'get_project_context()' tool that returns the project's SSoT INDEX.md content so connected AI agents always have access to the latest project context.\n\n`,
+14) Return complete, clean, type-safe TypeScript code without any placeholders or missing functions.\n\n${ctx}`,
+        mcp_server: `Generate the complete, runnable Model Context Protocol (MCP) server in .agent/mcp-server.ts utilizing the \`@modelcontextprotocol/sdk\` package. Expose custom schema inspection tools. In addition, implement a tool 'query_documentation(library, query)' that connects to the Context7 MCP service (https://mcp.context7.com/mcp) to retrieve real-time, version-specific API documentation for any library. Include authentication header support for CONTEXT7_API_KEY environment variable. Also add a 'get_project_context()' tool that returns the project's SSoT INDEX.md content so connected AI agents always have access to the latest project context.\n\n${ctx}`,
         rag_ts: `Generate the complete, runnable vanilla TypeScript Agentic RAG engine in .agent/rag.ts.
 No external SDK dependencies. Implement:
 1) An async function agenticRAG(query: string, maxRetries = 3): Promise<Answer> executing the self-correcting retrieval loop.
@@ -572,10 +572,10 @@ No external SDK dependencies. Implement:
 3) Self-Correcting loop: evaluateConfidence score simulator, and rewriteQuery generator calling an LLM endpoint if confidence < 0.8.
 4) Hallucination Detection Guard:
    - Implement async function 'detectHallucination(output: string, context: string[]): Promise<boolean>' using an LLM completing a prompt to judge if output contains claims unsupported by context (YES/NO).
-5) Detailed clean types representing Answer, Chunk, Query, and Evaluation. Write clean, complete, production-ready TS.\n\n`,
-        auth_ts: `Generate the complete Better-Auth server configuration .generated-code/auth.ts based on this template:\n\n${authTsTemplate}\n\nCustomize the template: set adapter database provider matching database. Return complete, compilable TypeScript code without placeholders.\n\n`,
-        auth_client_ts: `Generate the complete Better-Auth client initializer .generated-code/auth-client.ts based on this template:\n\n${authClientTemplate}\n\nCustomize the baseURL and export helpers matching project. Return complete, compilable TypeScript code without placeholders.\n\n`,
-        auth_handler_ts: `Generate the complete Better-Auth Hono route handler .generated-code/auth-handler.ts based on this template:\n\n${authHandlerTemplate}\n\nEnsure Hono imports are correct and matches Hono routes pattern. Return complete, compilable TypeScript code without placeholders.\n\n`,
+5) Detailed clean types representing Answer, Chunk, Query, and Evaluation. Write clean, complete, production-ready TS.\n\n${ctx}`,
+        auth_ts: `Generate the complete Better-Auth server configuration .generated-code/auth.ts based on this template:\n\n${authTsTemplate}\n\nCustomize the template: set adapter database provider matching database. Return complete, compilable TypeScript code without placeholders.\n\n${ctx}`,
+        auth_client_ts: `Generate the complete Better-Auth client initializer .generated-code/auth-client.ts based on this template:\n\n${authClientTemplate}\n\nCustomize the baseURL and export helpers matching project. Return complete, compilable TypeScript code without placeholders.\n\n${ctx}`,
+        auth_handler_ts: `Generate the complete Better-Auth Hono route handler .generated-code/auth-handler.ts based on this template:\n\n${authHandlerTemplate}\n\nEnsure Hono imports are correct and matches Hono routes pattern. Return complete, compilable TypeScript code without placeholders.\n\n${ctx}`,
     };
     return map[key] || `Generate ${key} for: ${ctx}`;
 }

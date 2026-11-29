@@ -1,205 +1,167 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Share2,
   Copy,
   Check,
   Terminal,
-  ExternalLink,
-  X,
-  Sparkles,
   Bot,
   Zap,
-  Code2
+  Code2,
 } from 'lucide-react';
-
-const AGENTS = [
-  {
-    id: 'hermes',
-    name: 'Hermes Agent',
-    badge: 'Co-Hosted VPS',
-    desc: 'Autonomous Nous Research agent with Kali MCP, tool execution & SSH bridge.',
-    command: (packId) => `npx mantra link --agent hermes ${packId ? `--pack ${packId}` : ''}`,
-  },
-  {
-    id: 'dirac',
-    name: 'Dirac CLI',
-    badge: 'Dual-Mode Engine',
-    desc: 'Continuous non-destructive steering and AST-based safe file patching.',
-    command: (packId) => `npx mantra link --agent dirac ${packId ? `--pack ${packId}` : ''}`,
-  },
-  {
-    id: 'orca',
-    name: 'Orca Harness',
-    badge: 'Supervised DAG',
-    desc: 'Worktree orchestrator and multi-worker supervised task DAG execution.',
-    command: (packId) => `npx mantra link --agent orca ${packId ? `--pack ${packId}` : ''}`,
-  },
-  {
-    id: 'claude',
-    name: 'Claude Code',
-    badge: 'Anthropic CLI',
-    desc: 'Full repository terminal agent utilizing CLAUDE.md and sub-agent memory.',
-    command: (packId) => `npx mantra link --agent claude ${packId ? `--pack ${packId}` : ''}`,
-  },
-  {
-    id: 'cursor',
-    name: 'Cursor IDE',
-    badge: '.cursorrules',
-    desc: 'Deep IDE context injection with .cursor/rules and indexed project graph.',
-    command: (packId) => `npx mantra link --agent cursor ${packId ? `--pack ${packId}` : ''}`,
-  },
-];
+import StudioDialog from './ui/StudioDialog';
+import { MCP_HARNESSES, buildAgentHandoffConfig } from '../../lib/mcpHandoffConfig';
 
 export default function UniversalAgentHandoffModal({
   isOpen,
   onClose,
-  packId = 'mantra_active_pack',
-  projectName = 'Mantra Live Project'
 }) {
-  const [selectedAgentId, setSelectedAgentId] = useState('hermes');
+  const [selectedAgentId, setSelectedAgentId] = useState('ag');
+  const [mcpToken, setMcpToken] = useState('');
+  const [tokenNote, setTokenNote] = useState('');
   const [copied, setCopied] = useState(false);
 
-  if (!isOpen) return null;
+  useEffect(() => {
+    if (!isOpen) return;
+    let cancelled = false;
+    const apiBase = import.meta.env?.VITE_API_URL || '';
+    fetch(`${apiBase}/api/user/mcp-token`, { credentials: 'include' })
+      .then(async (res) => {
+        if (!res.ok) return null;
+        return await res.json();
+      })
+      .then((data) => {
+        if (cancelled || !data) return;
+        if (data.mcpToken) {
+          setMcpToken(data.mcpToken);
+          setTokenNote('Token MCP aktif terisi otomatis.');
+        } else if (data.eligible === false) {
+          setTokenNote('Gunakan akun Pro/Team dan buat token MCP di Settings -> MCP.');
+        } else {
+          setTokenNote('Buat token MCP di Settings -> MCP lalu ganti <YOUR_MCP_TOKEN>.');
+        }
+      })
+      .catch(() => {
+        // Silent fallback to placeholder token
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen]);
 
-  const currentAgent = AGENTS.find((a) => a.id === selectedAgentId) || AGENTS[0];
-  const activeCommand = currentAgent.command(packId);
+  const apiBase = import.meta.env?.VITE_API_URL || '';
+  const activeConfig = buildAgentHandoffConfig(selectedAgentId, {
+    baseUrl: apiBase,
+    mcpToken,
+  });
 
   const handleCopy = () => {
-    navigator.clipboard.writeText(activeCommand);
+    navigator.clipboard.writeText(activeConfig.snippet);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-200">
-      <div className="w-full max-w-xl bg-[#0F1117] border border-[#272A34] rounded-2xl shadow-2xl overflow-hidden flex flex-col text-[#eae7e7]">
-        {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-[#232734] bg-[#161922]/80">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#AB2F00]/20 text-[#FF5500] border border-[#FF5500]/30 shadow-sm">
-              <Share2 className="h-4 w-4" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h3 className="text-sm font-bold text-white tracking-wide">
-                  Universal Agent Handoff
-                </h3>
-                <span className="rounded-full bg-[#FF5500]/15 text-[#FF5500] px-2 py-0.5 text-[10px] font-mono-code font-bold border border-[#FF5500]/30">
-                  npx mantra link
-                </span>
-              </div>
-              <p className="text-[11px] text-neutral-400">
-                Instant bidirectional bridge to Hermes, Dirac, Orca, Claude, and Cursor
-              </p>
-            </div>
-          </div>
-
+    <StudioDialog
+      isOpen={isOpen}
+      onClose={onClose}
+      title="Universal Agent Handoff"
+      subtitle="Koneksi langsung ke endpoint Streamable HTTP /mcp untuk Antigravity, Hermes, Claude Code, Cursor, OpenCode, dan Windsurf"
+      icon={<Share2 className="h-4 w-4" />}
+      badge="MCP HTTP"
+      maxWidth="max-w-2xl"
+      footer={
+        <div className="flex justify-end">
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-lg text-neutral-400 hover:text-white hover:bg-neutral-800/60 transition-colors"
+            className="min-h-[36px] px-4 py-1.5 rounded-xl border border-museum-gray bg-surface-container-lowest hover:bg-surface-container text-on-background text-xs font-body-md font-semibold transition-colors cursor-pointer"
           >
-            <X className="w-4 h-4" />
+            Tutup
           </button>
         </div>
-
-        {/* Content */}
-        <div className="p-6 space-y-5">
-          {/* Target Agent Selector */}
-          <div>
-            <label className="text-xs font-semibold text-neutral-300 mb-2 block">
-              Select Destination Agent Harness:
-            </label>
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-              {AGENTS.map((agent) => {
-                const isSelected = agent.id === selectedAgentId;
-                return (
-                  <button
-                    key={agent.id}
-                    type="button"
-                    onClick={() => setSelectedAgentId(agent.id)}
-                    className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
-                      isSelected
-                        ? 'bg-[#FF5500]/10 border-[#FF5500] text-white shadow-[0_0_12px_rgba(255,85,0,0.2)]'
-                        : 'bg-[#161922] border-[#272A34] text-neutral-300 hover:border-neutral-500/60'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between mb-1">
-                      <span className="text-xs font-bold">{agent.name}</span>
-                      {isSelected && <Check className="w-3.5 h-3.5 text-[#FF5500]" />}
-                    </div>
-                    <span className="text-[10px] font-mono-code text-[#FF5500] bg-[#FF5500]/10 px-1.5 py-0.5 rounded border border-[#FF5500]/20 block w-max">
-                      {agent.badge}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Selected Agent Description */}
-          <div className="bg-[#161922] border border-[#272A34] rounded-xl p-3 text-xs text-neutral-300 flex items-start gap-2.5">
-            <Bot className="w-4 h-4 text-[#FF5500] shrink-0 mt-0.5" />
-            <div>
-              <p className="font-semibold text-white">{currentAgent.name}</p>
-              <p className="text-[11px] text-neutral-400 mt-0.5 leading-relaxed">{currentAgent.desc}</p>
-            </div>
-          </div>
-
-          {/* Command Terminal Box */}
-          <div>
-            <div className="flex items-center justify-between mb-1.5">
-              <span className="text-xs font-mono-code text-neutral-400 flex items-center gap-1.5">
-                <Terminal className="w-3.5 h-3.5 text-[#FF5500]" />
-                Run in target repository terminal:
-              </span>
-              <button
-                type="button"
-                onClick={handleCopy}
-                className="text-[11px] font-mono-code text-[#FF5500] hover:text-[#FF5500]/80 flex items-center gap-1 transition-colors cursor-pointer"
-              >
-                {copied ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
-                <span>{copied ? 'Copied Command!' : 'Copy Command'}</span>
-              </button>
-            </div>
-
-            <div className="relative bg-[#0A0C10] border border-[#232734] rounded-xl p-3 font-mono-code text-xs text-[#00FF88] flex items-center justify-between overflow-x-auto shadow-inner">
-              <span className="select-all">{activeCommand}</span>
-              <button
-                type="button"
-                onClick={handleCopy}
-                className="ml-3 p-1.5 rounded-lg bg-[#1E222E] hover:bg-[#2B3040] text-neutral-300 transition-colors"
-                title="Copy Command"
-              >
-                {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-              </button>
-            </div>
-          </div>
-
-          {/* Protocol Highlights */}
-          <div className="grid grid-cols-2 gap-2 text-[11px] text-neutral-400 font-mono-code">
-            <div className="bg-[#161922] p-2 rounded-lg border border-[#232734] flex items-center gap-1.5">
-              <Zap className="w-3 h-3 text-amber-400" />
-              <span>Zero credential leaks</span>
-            </div>
-            <div className="bg-[#161922] p-2 rounded-lg border border-[#232734] flex items-center gap-1.5">
-              <Code2 className="w-3 h-3 text-emerald-400" />
-              <span>Live AST diff sync</span>
-            </div>
+      }
+    >
+      <div className="p-5 space-y-5">
+        {/* Target Agent Selector */}
+        <div>
+          <label className="text-xs font-body-md font-semibold text-on-background mb-2 block">
+            Pilih Destination Agent Harness:
+          </label>
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+            {MCP_HARNESSES.map((agent) => {
+              const isSelected = agent.id === selectedAgentId;
+              return (
+                <button
+                  key={agent.id}
+                  type="button"
+                  onClick={() => setSelectedAgentId(agent.id)}
+                  className={`p-2.5 rounded-xl border text-left transition-colors cursor-pointer ${
+                    isSelected
+                      ? 'bg-primary/8 border-primary text-on-background shadow-2xs'
+                      : 'bg-surface-container border-museum-gray text-secondary hover:border-on-background/30 hover:text-on-background'
+                  }`}
+                >
+                  <div className="flex items-center justify-between mb-1">
+                    <span className="font-body-md text-xs font-semibold text-on-background">{agent.name}</span>
+                    {isSelected && <Check className="w-3.5 h-3.5 text-primary shrink-0" />}
+                  </div>
+                  <span className="text-[10px] font-mono-code text-primary bg-primary/10 px-1.5 py-0.5 rounded border border-primary/20 block w-max">
+                    {agent.badge}
+                  </span>
+                </button>
+              );
+            })}
           </div>
         </div>
 
-        {/* Footer */}
-        <div className="px-6 py-3.5 border-t border-[#232734] bg-[#161922]/60 flex justify-end">
-          <button
-            type="button"
-            onClick={onClose}
-            className="px-4 py-1.5 rounded-lg bg-[#272A34] hover:bg-[#323644] text-white text-xs font-medium transition-colors"
-          >
-            Close
-          </button>
+        {/* Selected Agent Description */}
+        <div className="bg-surface-container border border-museum-gray rounded-xl p-3 text-xs text-secondary flex items-start gap-2.5">
+          <Bot className="w-4 h-4 text-primary shrink-0 mt-0.5" />
+          <div className="min-w-0">
+            <p className="font-body-md font-semibold text-on-background">{activeConfig.name}</p>
+            <p className="font-body-md text-xs text-secondary mt-0.5 leading-relaxed">{activeConfig.desc}</p>
+            <p className="font-mono-code text-[11px] text-primary mt-1 break-all">{activeConfig.streamableUrl}</p>
+          </div>
+        </div>
+
+        {/* Config Snippet Box */}
+        <div>
+          <div className="flex items-center justify-between mb-1.5 gap-2">
+            <span className="text-xs font-body-md font-medium text-secondary flex items-center gap-1.5">
+              <Terminal className="w-3.5 h-3.5 text-primary shrink-0" />
+              <span>{activeConfig.instructions}</span>
+            </span>
+            <button
+              type="button"
+              onClick={handleCopy}
+              className="text-xs font-body-md font-semibold text-primary hover:text-primary-accent flex items-center gap-1 transition-colors cursor-pointer shrink-0"
+            >
+              {copied ? <Check className="w-3.5 h-3.5 text-emerald-700" /> : <Copy className="w-3.5 h-3.5" />}
+              <span>{copied ? 'Tersalin!' : 'Salin Konfigurasi'}</span>
+            </button>
+          </div>
+
+          <pre className="bg-surface-container border border-museum-gray rounded-xl p-3 font-mono-code text-[11px] leading-relaxed text-on-background overflow-x-auto select-all whitespace-pre">
+            {activeConfig.snippet}
+          </pre>
+
+          {tokenNote && (
+            <p className="text-[11px] font-body-md text-secondary mt-1.5">{tokenNote}</p>
+          )}
+        </div>
+
+        {/* Protocol Highlights */}
+        <div className="grid grid-cols-2 gap-2 text-xs text-secondary font-body-md">
+          <div className="bg-surface-container p-2.5 rounded-xl border border-museum-gray flex items-center gap-2">
+            <Zap className="w-3.5 h-3.5 text-amber-700 shrink-0" />
+            <span>Bearer Token Auth</span>
+          </div>
+          <div className="bg-surface-container p-2.5 rounded-xl border border-museum-gray flex items-center gap-2">
+            <Code2 className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
+            <span>MCP Spec 2025-03-26</span>
+          </div>
         </div>
       </div>
-    </div>
+    </StudioDialog>
   );
 }

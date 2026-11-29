@@ -82,7 +82,7 @@
 }
 
 [data-product-ui] .product-title {
-  font-family: var(--font-headline-lg, 'Hanken Grotesk', sans-serif);
+  font-family: var(--font-headline-lg, 'Plus Jakarta Sans', sans-serif);
   font-size: var(--product-text-2xl);
   font-weight: 700;
   letter-spacing: -0.02em;

@@ -1,44 +1,16 @@
-import React, { useState, useEffect, useRef, useMemo, Suspense, lazy } from 'react';
+import React, { useState, useEffect, useRef, useMemo, useCallback, Suspense, lazy } from 'react';
 import {
   Sparkles,
   Play,
   Layers,
-  Terminal,
-  Zap,
   ChevronDown,
-  ArrowLeft,
-  RefreshCw,
-  Box,
-  Cpu,
-  Shield,
   Sliders,
-  CheckCircle2,
   AlertCircle,
-  Download,
-  Share2,
-  Copy,
-  Code2,
-  Eye,
-  BookOpen,
-  User,
-  LogOut,
-  Columns,
-  Workflow,
-  FolderGit2,
-  Key
+  Key,
+  Cpu,
+  PanelLeftClose,
+  PanelLeftOpen
 } from 'lucide-react';
-
-function GithubIcon({ className = 'w-3.5 h-3.5' }) {
-  return (
-    <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
-      <path
-        fillRule="evenodd"
-        clipRule="evenodd"
-        d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0022 12.017C22 6.484 17.522 2 12 2z"
-      />
-    </svg>
-  );
-}
 
 import AgentTreeStatus from './AgentTreeStatus';
 import ArchitectureGraphView from './ArchitectureGraphView';
@@ -54,6 +26,8 @@ import StackParameterDrawer from './StackParameterDrawer';
 import { IntentBrainstormDock } from './IntentBrainstormDock';
 import StudioCodeEditorView, { DEFAULT_STUDIO_FILES } from './StudioCodeEditorView';
 import StudioJourneySteps from './StudioJourneySteps';
+import StudioHeader from './StudioHeader';
+import StudioToast from './ui/StudioToast';
 import Step1IdeView from './Step1IdeView';
 import Step2SocraticView from './Step2SocraticView';
 import Step3InstaBoxView from './Step3InstaBoxView';
@@ -72,34 +46,34 @@ import {
 
 export default function StudioV2Layout({ onNavigateHome, onNavigateLanding }) {
   // Auth state
-  const { data: session, isPending: authPending } = authClient.useSession();
+  const { data: session } = authClient.useSession();
   const [authModalOpen, setAuthModalOpen] = useState(false);
-  const [userDropdownOpen, setUserDropdownOpen] = useState(false);
 
-  // Onboarding & Templates modal state
+  // Onboarding & Templates modal state (opened explicitly from Templates button, never auto-blocking)
   const [templatesModalOpen, setTemplatesModalOpen] = useState(false);
   const [githubExportOpen, setGithubExportOpen] = useState(false);
   const [projectsHistoryOpen, setProjectsHistoryOpen] = useState(false);
   const [projectsCount, setProjectsCount] = useState(0);
   const [activeProjectId, setActiveProjectId] = useState(null);
 
-  // Check first-run onboarding
-  useEffect(() => {
-    try {
-      const dismissed = localStorage.getItem('mantra_unified_onboarding_done');
-      if (!dismissed) {
-        setTemplatesModalOpen(true);
-      }
-    } catch (e) {
-      // LocalStorage access error fallback
-    }
+  // Toast notifications
+  const [toasts, setToasts] = useState([]);
+  const dismissToast = useCallback((id) => {
+    setToasts((prev) => prev.filter((t) => t.id !== id));
+  }, []);
+  const notify = useCallback((message, type = 'info') => {
+    const id = `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    setToasts((prev) => [...prev.slice(-3), { id, message, type }]);
+    setTimeout(() => {
+      setToasts((prev) => prev.filter((t) => t.id !== id));
+    }, 4000);
   }, []);
 
   const handleDismissOnboarding = () => {
     setTemplatesModalOpen(false);
     try {
       localStorage.setItem('mantra_unified_onboarding_done', 'true');
-    } catch (e) {}
+    } catch {}
   };
 
   // Sequential Stepper state (NgodingPakeAI Journey Architecture)
@@ -185,6 +159,60 @@ export default function StudioV2Layout({ onNavigateHome, onNavigateLanding }) {
 
   // Mobile active tab ('prompt' | 'blueprint' | 'code' | 'sandbox')
   const [mobileTab, setMobileTab] = useState('prompt');
+
+  // Workbench left sidebar resize & collapse state
+  const [leftSidebarWidth, setLeftSidebarWidth] = useState(() => {
+    try {
+      const saved = parseInt(localStorage.getItem('mantra_wb_sidebar_w') || '360', 10);
+      return Number.isFinite(saved) ? Math.max(280, Math.min(540, saved)) : 360;
+    } catch {
+      return 360;
+    }
+  });
+  const [leftSidebarCollapsed, setLeftSidebarCollapsed] = useState(() => {
+    try {
+      return localStorage.getItem('mantra_wb_sidebar_collapsed') === 'true';
+    } catch {
+      return false;
+    }
+  });
+  const [isResizingSidebar, setIsResizingSidebar] = useState(false);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('mantra_wb_sidebar_w', String(leftSidebarWidth));
+    } catch {}
+  }, [leftSidebarWidth]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('mantra_wb_sidebar_collapsed', String(leftSidebarCollapsed));
+    } catch {}
+  }, [leftSidebarCollapsed]);
+
+  const handleSidebarResizeStart = useCallback((e) => {
+    e.preventDefault();
+    setIsResizingSidebar(true);
+    const prevCursor = document.body.style.cursor;
+    const prevSelect = document.body.style.userSelect;
+    document.body.style.cursor = 'col-resize';
+    document.body.style.userSelect = 'none';
+
+    const onMove = (moveEvent) => {
+      const next = Math.max(280, Math.min(540, moveEvent.clientX));
+      setLeftSidebarWidth(next);
+    };
+    const onUp = () => {
+      setIsResizingSidebar(false);
+      document.body.style.cursor = prevCursor;
+      document.body.style.userSelect = prevSelect;
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+    };
+
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+  }, []);
 
   // Model state & BYOK Engine
   const [settingsModalOpen, setSettingsModalOpen] = useState(false);
@@ -461,9 +489,27 @@ export default function StudioV2Layout({ onNavigateHome, onNavigateLanding }) {
     }
   };
 
-  // Quick Export Pack as Zip
+  // Quick Export Pack as Zip (prefers live sandbox codebase export when sandboxId is active)
   const handleQuickExport = async () => {
     try {
+      if (sandboxId) {
+        const res = await fetch(`/api/agentic/sandbox/${sandboxId}/export-zip`, {
+          credentials: 'include',
+        });
+        if (res.ok) {
+          const zipBlob = await res.blob();
+          const url = URL.createObjectURL(zipBlob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `${projectTitle.toLowerCase().replace(/[^a-z0-9]/g, '-')}-codebase.zip`;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          URL.revokeObjectURL(url);
+          return;
+        }
+      }
+
       const { default: JSZip } = await import('jszip');
       const zip = new JSZip();
 
@@ -501,7 +547,7 @@ export default function StudioV2Layout({ onNavigateHome, onNavigateLanding }) {
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
     } catch (e) {
-      alert('Failed to export ZIP: ' + e.message);
+      notify('Gagal mengekspor ZIP: ' + e.message, 'error');
     }
   };
 
@@ -509,7 +555,6 @@ export default function StudioV2Layout({ onNavigateHome, onNavigateLanding }) {
   const handleSignOut = async () => {
     try {
       await authClient.signOut();
-      setUserDropdownOpen(false);
     } catch (e) {
       console.error('Sign out error:', e);
     }
@@ -643,9 +688,35 @@ export default function StudioV2Layout({ onNavigateHome, onNavigateLanding }) {
         scaffolding: `${Date.now() - tScaffoldStart}ms`,
       }));
 
-      // Update in-browser code editor files if returned by API
-      if (data.files && Array.isArray(data.files)) {
-        setStudioFiles(data.files);
+      // Update in-browser code editor files if returned by API or fetch from sandbox workspace
+      if (data.files && Array.isArray(data.files) && data.files.length > 0) {
+        setStudioFiles(
+          data.files.map((f) => ({
+            path: f.path,
+            name: f.name,
+            content: f.content,
+            type: f.language === 'markdown' ? 'markdown' : f.language === 'json' ? 'json' : 'code',
+          }))
+        );
+      } else if (data.sandboxId) {
+        try {
+          const filesRes = await fetch(`/api/agentic/sandbox/${data.sandboxId}/files`, {
+            credentials: 'include',
+          });
+          if (filesRes.ok) {
+            const filesData = await filesRes.json();
+            if (filesData.files?.length > 0) {
+              setStudioFiles(
+                filesData.files.map((f) => ({
+                  path: f.path,
+                  name: f.name,
+                  content: f.content,
+                  type: f.language === 'markdown' ? 'markdown' : f.language === 'json' ? 'json' : 'code',
+                }))
+              );
+            }
+          }
+        } catch {}
       }
 
       // Step: Verification
@@ -775,207 +846,68 @@ export default function StudioV2Layout({ onNavigateHome, onNavigateLanding }) {
       )}
 
       {/* Top Global Unified Navigation Bar */}
-      <header className="h-14 shrink-0 bg-surface/95 backdrop-blur-md border-b border-museum-gray px-3 sm:px-6 flex items-center justify-between z-30 transition-all">
-        {/* Brand & Project Name */}
-        <div className="flex items-center gap-3">
-          <div className="flex items-center gap-2 mr-1">
-            <svg viewBox="0 0 512 512" aria-hidden className="w-6 h-6 shrink-0" fill="none" xmlns="http://www.w3.org/2000/svg">
-              <path d="M 100,380 L 100,180 L 200,240 L 256,160 L 312,240 L 412,180 L 412,380 L 350,330 L 256,380 L 162,330 Z" fill="#FF4400" />
-              <path d="M 380,60 L 386,95 L 415,80 L 392,100 L 420,120 L 386,105 L 380,140 L 374,105 L 340,120 L 368,100 L 345,80 L 374,95 Z" fill="#F7D060" />
-            </svg>
-            <span className="font-display-xl text-[14px] font-bold tracking-tight text-on-background hidden sm:inline">
-              MANTRA / FORGE
-            </span>
-          </div>
+      <StudioHeader
+        projectTitle={projectTitle}
+        onProjectTitleChange={setProjectTitle}
+        viewMode={viewMode}
+        onToggleViewMode={() => setViewMode((v) => (v === 'sequence' ? 'workbench' : 'sequence'))}
+        currentStep={currentStep}
+        maxReachedStep={maxReachedStep}
+        onStepChange={goToStep}
+        activeCenterTab={activeCenterTab}
+        onCenterTabChange={setActiveCenterTab}
+        projectsCount={projectsCount}
+        onOpenProjects={() => setProjectsHistoryOpen(true)}
+        onOpenTemplates={() => setTemplatesModalOpen(true)}
+        onQuickExport={handleQuickExport}
+        onOpenGithubExport={() => setGithubExportOpen(true)}
+        onOpenUniversalHandoff={() => setUniversalHandoffOpen(true)}
+        onOpenSettings={() => setSettingsModalOpen(true)}
+        session={session}
+        onOpenAuth={() => setAuthModalOpen(true)}
+        onSignOut={handleSignOut}
+      />
 
-          <div className="h-4 w-[1px] bg-museum-gray hidden sm:block" />
-
-          {/* Editable Project Title */}
-          <input
-            type="text"
-            value={projectTitle}
-            onChange={(e) => setProjectTitle(e.target.value)}
-            className="bg-transparent border-b border-transparent hover:border-museum-gray focus:border-primary text-xs font-mono-code font-bold text-on-background outline-none max-w-[140px] sm:max-w-[200px] truncate transition-colors"
-            title="Click to rename project"
-          />
-        </div>
-
-        {/* Center Sequential Journey Steps (NgodingPakeAI Stepper) */}
-        <div className="hidden md:flex items-center">
+      {/* Mobile Navigation Bar (Stepper in Guided Sequence OR Tabs in Workbench) */}
+      <div className="md:hidden border-b border-museum-gray bg-surface-container/40 px-2 py-1.5">
+        {viewMode === 'sequence' ? (
           <StudioJourneySteps
+            compact
             currentStep={currentStep}
             maxReachedStep={maxReachedStep}
             onStepChange={goToStep}
           />
-        </div>
-
-        {/* Right Actions & SaaS User Profile */}
-        <div className="flex items-center gap-2 sm:gap-3">
-          {/* Mode Switcher: Guided Sequence vs IDE Workbench */}
-          <button
-            type="button"
-            onClick={() => setViewMode((v) => (v === 'sequence' ? 'workbench' : 'sequence'))}
-            className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-lg text-xs font-mono-code transition-all cursor-pointer border ${
-              viewMode === 'workbench'
-                ? 'bg-primary/10 text-primary border-primary/30 font-bold'
-                : 'bg-surface-container border-museum-gray text-secondary hover:text-on-background'
-            }`}
-            title="Toggle antara Guided Sequence dan Expert Workbench"
-          >
-            <Workflow className="w-3.5 h-3.5" />
-            <span className="hidden xl:inline">{viewMode === 'sequence' ? 'IDE Workbench' : 'Guided Sequence'}</span>
-          </button>
-
-          {/* Projects & Workspace History Button */}
-          <button
-            type="button"
-            onClick={() => setProjectsHistoryOpen(true)}
-            className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-lg text-xs font-mono-code text-on-background bg-surface-container border border-museum-gray hover:border-primary/50 transition-all cursor-pointer shadow-2xs active:scale-[0.98]"
-            title="Browse saved projects & workspace history"
-          >
-            <FolderGit2 className="w-3.5 h-3.5 text-primary" />
-            <span className="font-semibold">Projects</span>
-            {projectsCount > 0 && (
-              <span className="px-1.5 py-0.2 rounded-full bg-primary/10 text-primary text-[10px] font-bold">
-                {projectsCount}
-              </span>
-            )}
-          </button>
-
-          {/* Templates / Onboarding Button */}
-          <button
-            type="button"
-            onClick={() => setTemplatesModalOpen(true)}
-            className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-mono-code text-on-background bg-surface-container border border-museum-gray hover:border-primary/40 transition-all cursor-pointer shadow-2xs"
-            title="Browse SaaS starter templates & workflow guide"
-          >
-            <Sparkles className="w-3.5 h-3.5 text-primary" />
-            <span className="hidden sm:inline">Templates</span>
-          </button>
-
-          {/* Export Pack ZIP */}
-          <button
-            type="button"
-            onClick={handleQuickExport}
-            className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-lg text-xs font-mono-code text-white bg-on-background hover:bg-black transition-all cursor-pointer shadow-sm active:scale-[0.98]"
-            title="Download Context Pack ZIP for IDEs"
-          >
-            <Download className="w-3.5 h-3.5 text-primary" />
-            <span className="hidden sm:inline">Export Pack</span>
-          </button>
-
-          {/* GitHub Export */}
-          <button
-            type="button"
-            onClick={() => setGithubExportOpen(true)}
-            className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-lg text-xs font-mono-code text-on-background bg-surface-container border border-museum-gray hover:border-black/50 transition-all cursor-pointer shadow-2xs active:scale-[0.98]"
-            title="Export and push project directly to GitHub repository"
-          >
-            <GithubIcon className="w-3.5 h-3.5 text-[#1C1B1B]" />
-            <span className="hidden sm:inline">GitHub</span>
-          </button>
-
-          {/* System Configuration & Subscription Tier Controls */}
-          <button
-            type="button"
-            onClick={() => setSettingsModalOpen(true)}
-            className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-lg text-xs font-mono-code text-on-background bg-surface-container border border-museum-gray hover:border-black/50 transition-all cursor-pointer shadow-2xs active:scale-[0.98]"
-            title="System Configuration & Subscription Tier Controls"
-          >
-            <Sliders className="w-3.5 h-3.5 text-[#1C1B1B]" />
-            <span className="hidden sm:inline">Settings</span>
-          </button>
-
-          <div className="h-4 w-[1px] bg-museum-gray hidden sm:block" />
-
-          {/* SaaS User Profile Portal */}
-          {session?.user ? (
-            <div className="relative">
-              <button
-                type="button"
-                onClick={() => setUserDropdownOpen(!userDropdownOpen)}
-                className="flex items-center gap-2 p-1 pr-2.5 rounded-xl border border-museum-gray bg-surface-container-lowest hover:border-primary/40 transition-all cursor-pointer text-xs font-mono-code"
-              >
-                <div className="w-6 h-6 rounded-lg bg-primary/10 text-primary border border-primary/20 flex items-center justify-center font-bold text-[11px]">
-                  {session.user.name?.[0]?.toUpperCase() || session.user.email?.[0]?.toUpperCase() || 'U'}
-                </div>
-                <span className="max-w-[80px] sm:max-w-[100px] truncate font-semibold text-on-background text-[11px]">
-                  {session.user.name || session.user.email.split('@')[0]}
-                </span>
-                <ChevronDown className="w-3 h-3 text-secondary" />
-              </button>
-
-              {userDropdownOpen && (
-                <div className="absolute right-0 mt-1 w-52 bg-surface-container-lowest border border-museum-gray rounded-xl shadow-xl p-2 z-50 text-xs font-mono-code space-y-1">
-                  <div className="px-2 py-1.5 border-b border-museum-gray/60">
-                    <div className="font-bold text-on-background truncate">{session.user.name || 'User'}</div>
-                    <div className="text-[10px] text-secondary truncate">{session.user.email}</div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setUserDropdownOpen(false);
-                      setSettingsModalOpen(true);
-                    }}
-                    className="w-full flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-surface-container text-secondary hover:text-on-background text-left transition-colors cursor-pointer"
-                  >
-                    <Sliders className="w-3.5 h-3.5 text-primary" />
-                    <span>Workspace Settings & Tier</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleSignOut}
-                    className="w-full flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-red-50 text-red-600 text-left transition-colors cursor-pointer"
-                  >
-                    <LogOut className="w-3.5 h-3.5" />
-                    <span>Sign Out</span>
-                  </button>
-                </div>
-              )}
-            </div>
-          ) : (
-            <button
-              type="button"
-              onClick={() => setAuthModalOpen(true)}
-              className="flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-mono-code font-bold text-primary border border-primary/30 bg-primary/5 hover:bg-primary/10 transition-all cursor-pointer shadow-2xs"
-            >
-              <User className="w-3.5 h-3.5" />
-              <span>Sign In</span>
-            </button>
-          )}
-        </div>
-      </header>
-
-      {/* Mobile Mode Switcher Bar */}
-      <div className="md:hidden flex items-center justify-around border-b border-museum-gray bg-surface-container/30 p-1 text-xs font-mono-code">
-        <button
-          type="button"
-          onClick={() => setMobileTab('prompt')}
-          className={`px-2.5 py-1 rounded-md ${mobileTab === 'prompt' ? 'bg-primary text-white font-bold' : 'text-secondary'}`}
-        >
-          Prompt & Stack
-        </button>
-        <button
-          type="button"
-          onClick={() => setMobileTab('blueprint')}
-          className={`px-2.5 py-1 rounded-md ${mobileTab === 'blueprint' ? 'bg-primary text-white font-bold' : 'text-secondary'}`}
-        >
-          Blueprint
-        </button>
-        <button
-          type="button"
-          onClick={() => setMobileTab('code')}
-          className={`px-2.5 py-1 rounded-md ${mobileTab === 'code' ? 'bg-primary text-white font-bold' : 'text-secondary'}`}
-        >
-          Code
-        </button>
-        <button
-          type="button"
-          onClick={() => setMobileTab('sandbox')}
-          className={`px-2.5 py-1 rounded-md ${mobileTab === 'sandbox' ? 'bg-primary text-white font-bold' : 'text-secondary'}`}
-        >
-          Sandbox
-        </button>
+        ) : (
+          <div role="tablist" aria-label="Navigasi Mobile Workbench" className="flex items-center justify-around text-xs font-body-md">
+            {[
+              { id: 'prompt', label: 'Prompt & Stack' },
+              { id: 'blueprint', label: 'Blueprint' },
+              { id: 'code', label: 'Code' },
+              { id: 'sandbox', label: 'Sandbox' },
+            ].map((tab) => {
+              const isSelected = mobileTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={isSelected}
+                  onClick={() => {
+                    setMobileTab(tab.id);
+                    if (tab.id !== 'prompt') {
+                      setActiveCenterTab(tab.id);
+                    }
+                  }}
+                  className={`px-2.5 py-1.5 rounded-lg font-medium transition-colors cursor-pointer ${
+                    isSelected ? 'bg-primary text-white' : 'text-secondary hover:text-on-background'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       {/* Guided Sequence (NgodingPakeAI Journey) vs 3-Panel Split Workbench */}
@@ -992,6 +924,7 @@ export default function StudioV2Layout({ onNavigateHome, onNavigateLanding }) {
               projectsCount={projectsCount}
               onProceedToSocratic={handleProceedFromStep1ToSocratic}
               isGenerating={isBrainstorming}
+              onNotify={notify}
             />
           )}
 
@@ -1009,6 +942,7 @@ export default function StudioV2Layout({ onNavigateHome, onNavigateLanding }) {
                 ]);
               }}
               generatedPrd={generatedPrd}
+              onPrdChange={setGeneratedPrd}
               isDeliberating={isBuilding}
             />
           )}
@@ -1019,6 +953,12 @@ export default function StudioV2Layout({ onNavigateHome, onNavigateLanding }) {
               previewUrl={previewUrl}
               sandboxId={sandboxId}
               healthStatus={healthStatus}
+              executionLogs={executionLogs}
+              studioFiles={studioFiles}
+              onStudioFilesChange={setStudioFiles}
+              projectTitle={projectTitle}
+              isBuilding={isBuilding}
+              onBuildTrigger={handleAutonomousBuild}
               onRestartSandbox={handleResetSandbox}
               onBackToSocratic={() => goToStep(2)}
               onProceedToTasks={() => goToStep(4)}
@@ -1034,6 +974,7 @@ export default function StudioV2Layout({ onNavigateHome, onNavigateLanding }) {
             <Step4TasksHandoffView
               planId={activeProjectId || 'pack_live'}
               projectTitle={projectTitle}
+              blueprint={blueprint}
               prompt={prompt}
               detectedArchetype={detectedArchetype}
               onBackToInstaBox={() => goToStep(3)}
@@ -1046,329 +987,390 @@ export default function StudioV2Layout({ onNavigateHome, onNavigateLanding }) {
           )}
         </div>
       ) : (
-        /* 3-Panel Unified Split View */
-        <div className="flex-1 w-full grid grid-cols-1 lg:grid-cols-12 overflow-hidden">
-        {/* Left Panel: Prompt, Inference, Stack Parameters, Agent Tree (4/12 on large) */}
-        <section
-          className={`lg:col-span-4 h-full border-r border-museum-gray bg-surface flex flex-col overflow-y-auto p-4 space-y-4 scrollbar-thin ${
-            mobileTab === 'prompt' ? 'block' : 'hidden lg:flex'
-          }`}
-        >
-          {/* Model Selector & BYOK */}
-          <div className="space-y-1.5">
-            <div className="flex items-center justify-between">
-              <label className="text-[11px] font-mono-code uppercase tracking-wider text-secondary font-semibold flex items-center gap-1.5">
-                <Cpu className="w-3.5 h-3.5 text-primary" />
-                <span>Inference Engine</span>
-              </label>
+        /* Workbench Split View: Collapsible & Resizable Left Sidebar + Single Main Panel */
+        <div className="flex-1 w-full flex overflow-hidden min-h-0">
+          {/* Desktop Collapsed Sidebar Rail */}
+          {leftSidebarCollapsed && (
+            <div className="hidden lg:flex flex-col items-center py-3 gap-2 w-11 shrink-0 border-r border-museum-gray bg-surface">
               <button
                 type="button"
-                onClick={() => setByokModalOpen(true)}
-                className="text-[10px] font-mono-code text-primary hover:text-primary-accent flex items-center gap-1 hover:underline cursor-pointer"
-                title="Configure Bring Your Own Key (BYOK) & Custom Base URL"
+                onClick={() => setLeftSidebarCollapsed(false)}
+                aria-label="Buka sidebar"
+                title="Buka sidebar Workbench"
+                className="flex h-8 w-8 items-center justify-center rounded-lg border border-museum-gray bg-surface-container-lowest hover:bg-surface-container text-secondary hover:text-on-background transition-colors cursor-pointer"
               >
-                <Key className="w-3 h-3" />
-                <span>BYOK / Custom API</span>
+                <PanelLeftOpen className="w-4 h-4" />
               </button>
             </div>
-            <div className="relative">
+          )}
+
+          {/* Left Sidebar: Sticky Header + Scrollable Body + Pinned Action Footer */}
+          <aside
+            style={{ '--wb-sidebar-w': `${leftSidebarWidth}px` }}
+            className={`h-full min-w-0 shrink-0 border-r border-museum-gray bg-surface flex-col overflow-hidden ${
+              leftSidebarCollapsed ? 'lg:hidden' : 'lg:flex lg:w-[var(--wb-sidebar-w)]'
+            } ${mobileTab === 'prompt' ? 'flex w-full' : 'hidden'}`}
+          >
+            {/* Sticky Sidebar Header */}
+            <div className="shrink-0 h-10 px-3.5 border-b border-museum-gray bg-surface-container/40 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="text-xs font-body-md font-semibold text-on-background truncate">
+                  Workbench
+                </span>
+                {isBuilding && (
+                  <span className="w-2 h-2 rounded-full bg-primary animate-pulse shrink-0" />
+                )}
+              </div>
               <button
                 type="button"
-                onClick={() => setModelDropdownOpen(!modelDropdownOpen)}
-                className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl border text-xs font-mono-code transition-all shadow-2xs cursor-pointer ${
-                  currentModelObj
-                    ? 'bg-surface-container-lowest border-museum-gray hover:border-primary/40 text-on-background'
-                    : 'bg-amber-500/5 border-amber-300 text-amber-800 hover:bg-amber-500/10'
-                }`}
+                onClick={() => setLeftSidebarCollapsed(true)}
+                aria-label="Minimize sidebar"
+                title="Minimize sidebar"
+                className="hidden lg:inline-flex h-7 w-7 items-center justify-center rounded-lg text-secondary hover:text-on-background hover:bg-surface-container transition-colors cursor-pointer"
               >
-                <div className="flex items-center gap-2 truncate">
-                  <span className={`w-2 h-2 rounded-full shrink-0 ${currentModelObj ? 'bg-emerald-500 animate-pulse' : 'bg-amber-500'}`} />
-                  <span className="font-semibold truncate">
-                    {currentModelObj ? currentModelObj.name : 'No Model Connected'}
-                  </span>
-                  <span className={`text-[10px] px-2 py-0.5 rounded-md border font-bold ${
-                    currentModelObj
-                      ? 'bg-emerald-500/10 text-emerald-600 border-emerald-300'
-                      : 'bg-amber-500/15 text-amber-700 border-amber-300'
-                  }`}>
-                    {currentModelObj ? currentModelObj.badge : 'Disconnected'}
-                  </span>
-                </div>
-                <ChevronDown className="w-4 h-4 text-secondary shrink-0" />
+                <PanelLeftClose className="w-4 h-4" />
               </button>
+            </div>
 
-              {modelDropdownOpen && (
-                <div className="absolute left-0 right-0 top-full mt-1.5 bg-surface-container-lowest border border-museum-gray rounded-xl shadow-xl p-1.5 z-50 space-y-1 max-h-64 overflow-y-auto">
-                  {availableModels.length > 0 ? (
-                    availableModels.map((m) => (
-                      <div
-                        key={m.id}
-                        onClick={() => {
-                          setSelectedModel(m.id);
-                          setModelDropdownOpen(false);
-                        }}
-                        className={`px-3 py-2 rounded-lg text-xs font-mono-code cursor-pointer flex items-center justify-between transition-colors ${
-                          selectedModel === m.id
-                            ? 'bg-primary/10 text-primary font-bold'
-                            : 'hover:bg-surface-container text-on-background'
-                        }`}
-                      >
-                        <div className="flex flex-col truncate">
-                          <span className="truncate">{m.name}</span>
-                          <span className="text-[10px] text-secondary truncate">{m.provider}</span>
+            {/* Scrollable Middle Area */}
+            <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden p-3.5 space-y-3.5 product-scroll">
+              {/* Model Selector & BYOK */}
+              <div className="space-y-1.5 min-w-0">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-xs font-body-md text-secondary font-semibold flex items-center gap-1.5 truncate">
+                    <Cpu className="w-3.5 h-3.5 text-primary shrink-0" />
+                    <span>Model</span>
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setByokModalOpen(true)}
+                    className="text-[11px] font-body-md font-medium text-primary hover:text-primary-accent flex items-center gap-1 hover:underline cursor-pointer shrink-0"
+                    title="Atur API Key BYOK"
+                  >
+                    <Key className="w-3 h-3" />
+                    <span>API Key</span>
+                  </button>
+                </div>
+                <div className="relative">
+                  <button
+                    type="button"
+                    onClick={() => setModelDropdownOpen(!modelDropdownOpen)}
+                    className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl border text-xs font-body-md transition-colors cursor-pointer min-w-0 ${
+                      currentModelObj
+                        ? 'bg-surface-container-lowest border-museum-gray hover:border-primary/40 text-on-background'
+                        : 'bg-amber-50/70 border-amber-300 text-amber-800 hover:bg-amber-50'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className={`w-2 h-2 rounded-full shrink-0 ${currentModelObj ? 'bg-emerald-500' : 'bg-amber-500'}`} />
+                      <span className="font-medium truncate">
+                        {currentModelObj ? currentModelObj.name : 'Belum terhubung'}
+                      </span>
+                    </div>
+                    <ChevronDown className="w-4 h-4 text-secondary shrink-0" />
+                  </button>
+
+                  {modelDropdownOpen && (
+                    <div className="absolute left-0 right-0 top-full mt-1.5 bg-surface-container-lowest border border-museum-gray rounded-xl shadow-xl p-1.5 z-50 space-y-1 max-h-60 overflow-y-auto product-scroll">
+                      {availableModels.length > 0 ? (
+                        availableModels.map((m) => (
+                          <button
+                            key={m.id}
+                            type="button"
+                            onClick={() => {
+                              setSelectedModel(m.id);
+                              setModelDropdownOpen(false);
+                            }}
+                            className={`w-full px-3 py-2 rounded-lg text-xs font-body-md cursor-pointer flex items-center justify-between gap-2 text-left transition-colors ${
+                              selectedModel === m.id
+                                ? 'bg-primary/10 text-primary font-semibold'
+                                : 'hover:bg-surface-container text-on-background'
+                            }`}
+                          >
+                            <div className="flex flex-col min-w-0">
+                              <span className="truncate">{m.name}</span>
+                              <span className="text-[10px] text-secondary truncate">{m.provider}</span>
+                            </div>
+                            <span className="text-[10px] px-1.5 py-0.5 rounded font-mono-code bg-emerald-50 text-emerald-700 font-semibold shrink-0">
+                              {m.badge}
+                            </span>
+                          </button>
+                        ))
+                      ) : (
+                        <div className="p-3 text-center space-y-2">
+                          <div className="flex items-center justify-center gap-1.5 text-amber-800 font-semibold text-xs">
+                            <AlertCircle className="w-4 h-4" />
+                            <span>API Key Belum Terhubung</span>
+                          </div>
+                          <p className="text-[11px] font-body-md text-secondary leading-relaxed">
+                            Hubungkan API key untuk memuat daftar model.
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setModelDropdownOpen(false);
+                              setByokModalOpen(true);
+                            }}
+                            className="w-full mt-1 px-3 py-1.5 rounded-lg bg-primary text-white font-semibold text-xs hover:bg-primary-accent transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+                          >
+                            <Key className="w-3.5 h-3.5" />
+                            <span>Hubungkan API Key</span>
+                          </button>
                         </div>
-                        <span className="text-[9px] px-1.5 py-0.5 rounded font-mono-code bg-emerald-500/15 text-emerald-600 font-bold">
-                          {m.badge}
-                        </span>
-                      </div>
-                    ))
-                  ) : (
-                    <div className="p-3 text-center space-y-2">
-                      <div className="flex items-center justify-center gap-1.5 text-amber-600 font-semibold text-xs">
-                        <AlertCircle className="w-4 h-4" />
-                        <span>No AI Provider Connected</span>
-                      </div>
-                      <p className="text-[11px] text-secondary leading-relaxed">
-                        Mantra Forge beroperasi dalam mode real-time BYOK. Hubungkan API key Anda untuk menarik & mengaktifkan daftar model.
-                      </p>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setModelDropdownOpen(false);
-                          setByokModalOpen(true);
-                        }}
-                        className="w-full mt-1 px-3 py-1.5 rounded-lg bg-primary text-white font-bold text-xs hover:bg-primary-accent transition-colors flex items-center justify-center gap-1.5 cursor-pointer shadow-sm"
-                      >
-                        <Key className="w-3.5 h-3.5" />
-                        <span>Connect API Key / BYOK</span>
-                      </button>
+                      )}
                     </div>
                   )}
                 </div>
-              )}
-            </div>
-          </div>
-
-          {/* Prompt Input & Slash Commands */}
-          <div className="space-y-1.5" ref={promptInputRef}>
-            <div className="flex items-center justify-between">
-              <label className="text-[11px] font-mono-code uppercase tracking-wider text-secondary font-semibold flex items-center gap-1.5">
-                <Sparkles className="w-3.5 h-3.5 text-primary" />
-                <span>Application Intent</span>
-              </label>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={async () => {
-                    try {
-                      const res = await fetch("/api/agentic/brainstorm", {
-                        method: "POST",
-                        headers: { "Content-Type": "application/json" },
-                        body: JSON.stringify({ prompt: (prompt || "Build CPM Gantt Tracker").trim() }),
-                      });
-                      if (res.ok) {
-                        const d = await res.json();
-                        if (d.refinedIntent) setPrompt(d.refinedIntent);
-                      }
-                    } catch (e) {}
-                  }}
-                  className="flex items-center gap-1 text-[10px] font-mono-code text-primary bg-primary/10 hover:bg-primary/20 px-2 py-0.5 rounded-md border border-primary/20 transition-all cursor-pointer font-bold"
-                  title="Auto-enhance prompt with Sub-Agent Swarm into an Enterprise PRD Spec"
-                >
-                  <Sparkles className="w-3 h-3 text-primary animate-pulse" />
-                  <span>Enhance with Swarm</span>
-                </button>
-                <span className="text-[10px] font-mono-code text-secondary/70">Type / for presets</span>
               </div>
-            </div>
 
-            <div className="relative">
-              <textarea
-                rows={3}
-                value={prompt}
-                onChange={handlePromptChange}
-                placeholder="Describe your full-stack application (e.g. Realtime Kanban with Better-Auth & SQLite WAL)..."
-                className="w-full bg-surface-container-lowest border border-museum-gray focus:border-primary focus:ring-2 focus:ring-primary/10 rounded-xl p-3 text-xs font-mono-code text-on-background placeholder:text-secondary/50 outline-none resize-none transition-all duration-200 shadow-2xs leading-relaxed"
+              {/* Prompt Input & Slash Commands */}
+              <div className="space-y-1.5 min-w-0" ref={promptInputRef}>
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-xs font-body-md text-secondary font-semibold flex items-center gap-1.5 truncate">
+                    <Sparkles className="w-3.5 h-3.5 text-primary shrink-0" />
+                    <span>Intent</span>
+                  </label>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        try {
+                          const res = await fetch("/api/agentic/brainstorm", {
+                            method: "POST",
+                            headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify({ prompt: (prompt || "Build CPM Gantt Tracker").trim() }),
+                          });
+                          if (res.ok) {
+                            const d = await res.json();
+                            if (d.refinedIntent) {
+                              setPrompt(d.refinedIntent);
+                              notify('Intent disempurnakan oleh Swarm.', 'success');
+                            }
+                          } else {
+                            notify('Swarm brainstorm gagal merespons.', 'error');
+                          }
+                        } catch {
+                          notify('Gagal terhubung ke endpoint Swarm brainstorm.', 'error');
+                        }
+                      }}
+                      className="flex items-center gap-1 text-[11px] font-body-md text-primary bg-primary/10 hover:bg-primary/15 px-2 py-0.5 rounded-md border border-primary/20 transition-colors cursor-pointer font-semibold"
+                      title="Sempurnakan intent dengan Swarm"
+                    >
+                      <Sparkles className="w-3 h-3 text-primary" />
+                      <span>Enhance</span>
+                    </button>
+                    <span className="text-[11px] font-mono-code text-secondary">/ preset</span>
+                  </div>
+                </div>
+
+                <div className="relative">
+                  <textarea
+                    rows={3}
+                    value={prompt}
+                    onChange={handlePromptChange}
+                    placeholder="Jelaskan aplikasi yang ingin dibuat..."
+                    className="w-full bg-surface-container-lowest border border-museum-gray focus:border-primary focus:ring-2 focus:ring-primary/10 rounded-xl p-3 text-xs font-body-md text-on-background placeholder:text-secondary/60 outline-none resize-none transition-colors leading-relaxed"
+                  />
+
+                  {slashMenuOpen && (
+                    <div className="absolute left-0 right-0 bottom-full mb-1 bg-surface-container-lowest border border-museum-gray rounded-xl shadow-xl p-1.5 z-50 max-h-48 overflow-y-auto space-y-1 product-scroll">
+                      <div className="px-2 py-1 text-[10px] font-mono-code uppercase text-secondary border-b border-museum-gray font-semibold">
+                        Presets
+                      </div>
+                      {SLASH_COMMANDS.filter(
+                        (c) =>
+                          c.command.toLowerCase().includes(slashQuery.toLowerCase()) ||
+                          c.label.toLowerCase().includes(slashQuery.toLowerCase())
+                      ).map((cmd) => (
+                        <button
+                          key={cmd.command}
+                          type="button"
+                          onClick={() => handleSelectSlashCommand(cmd)}
+                          className="w-full px-2.5 py-1.5 rounded-lg hover:bg-primary/5 cursor-pointer flex items-center justify-between text-xs font-body-md text-left transition-colors"
+                        >
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span className="text-primary font-mono-code font-semibold shrink-0">{cmd.command}</span>
+                            <span className="text-on-background truncate">{cmd.label}</span>
+                          </div>
+                          <span className="text-[10px] text-secondary truncate max-w-[110px]">
+                            {cmd.description}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Intent Brainstorm Dock */}
+              <IntentBrainstormDock
+                prompt={prompt}
+                onUpdatePrompt={setPrompt}
+                options={{
+                  scale: selectedScale,
+                  appType: selectedAppType,
+                  frontend: selectedFrontend,
+                  api: selectedApi,
+                  database: selectedDatabases[0],
+                  auth: selectedAuth,
+                  ai: selectedAi,
+                  styling: selectedStyling,
+                }}
+                onOptionsChange={handleAutoSelectStack}
               />
 
-              {/* Slash Command Dropdown */}
-              {slashMenuOpen && (
-                <div className="absolute left-0 right-0 bottom-full mb-1 bg-surface-container-lowest border border-museum-gray rounded-xl shadow-xl p-1.5 z-50 max-h-48 overflow-y-auto space-y-1">
-                  <div className="px-2 py-1 text-[10px] font-mono-code uppercase text-secondary border-b border-museum-gray font-bold">
-                    Slash Presets
-                  </div>
-                  {SLASH_COMMANDS.filter(
-                    (c) =>
-                      c.command.toLowerCase().includes(slashQuery.toLowerCase()) ||
-                      c.label.toLowerCase().includes(slashQuery.toLowerCase())
-                  ).map((cmd) => (
-                    <div
-                      key={cmd.command}
-                      onClick={() => handleSelectSlashCommand(cmd)}
-                      className="px-2.5 py-1.5 rounded-lg hover:bg-primary/5 hover:border-primary/20 cursor-pointer flex items-center justify-between text-xs font-mono-code transition-colors"
-                    >
-                      <div className="flex items-center gap-2">
-                        <span className="text-primary font-bold">{cmd.command}</span>
-                        <span className="text-on-background">{cmd.label}</span>
-                      </div>
-                      <span className="text-[10px] text-secondary truncate max-w-[120px]">
-                        {cmd.description}
-                      </span>
-                    </div>
-                  ))}
+              {/* Stack Parameter Drawer */}
+              <StackParameterDrawer
+                selectedScale={selectedScale}
+                onSelectScale={setSelectedScale}
+                selectedAppType={selectedAppType}
+                onSelectAppType={setSelectedAppType}
+                selectedFrontend={selectedFrontend}
+                onSelectFrontend={setSelectedFrontend}
+                selectedApi={selectedApi}
+                onSelectApi={setSelectedApi}
+                selectedDatabases={selectedDatabases}
+                onToggleDatabase={handleToggleDatabase}
+                selectedAuth={selectedAuth}
+                onSelectAuth={setSelectedAuth}
+                selectedAi={selectedAi}
+                onSelectAi={setSelectedAi}
+                selectedStyling={selectedStyling}
+                onSelectStyling={setSelectedStyling}
+                selectedIde={selectedIde}
+                onSelectIde={setSelectedIde}
+              />
+
+              {/* Intent Tags */}
+              <div className="space-y-1.5 min-w-0">
+                <span className="text-xs font-body-md text-secondary font-semibold flex items-center gap-1.5">
+                  <Sliders className="w-3.5 h-3.5 text-primary shrink-0" />
+                  <span>Constraint</span>
+                </span>
+                <div className="flex flex-wrap gap-1.5">
+                  {INTENT_TAGS.map((tag) => {
+                    const isActive = selectedTags.includes(tag.id);
+                    return (
+                      <button
+                        key={tag.id}
+                        type="button"
+                        onClick={() => handleToggleTag(tag.id)}
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-body-md font-medium transition-colors cursor-pointer border ${
+                          isActive
+                            ? 'border-primary bg-primary/10 text-primary'
+                            : 'border-museum-gray bg-surface-container-lowest text-secondary hover:border-on-background/30 hover:text-on-background'
+                        }`}
+                      >
+                        {tag.label}
+                      </button>
+                    );
+                  })}
                 </div>
-              )}
-            </div>
-          </div>
-
-          {/* Multi-Subagent Background Intent Brainstorming Swarm (Manus / DeerFlow / Dirac) */}
-          <IntentBrainstormDock
-            prompt={prompt}
-            onUpdatePrompt={setPrompt}
-            options={{
-              scale: selectedScale,
-              appType: selectedAppType,
-              frontend: selectedFrontend,
-              api: selectedApi,
-              database: selectedDatabases[0],
-              auth: selectedAuth,
-              ai: selectedAi,
-              styling: selectedStyling,
-            }}
-            onOptionsChange={handleAutoSelectStack}
-          />
-
-          {/* Interactive Stack & Architecture Parameter Drawer */}
-          <StackParameterDrawer
-            selectedScale={selectedScale}
-            onSelectScale={setSelectedScale}
-            selectedAppType={selectedAppType}
-            onSelectAppType={setSelectedAppType}
-            selectedFrontend={selectedFrontend}
-            onSelectFrontend={setSelectedFrontend}
-            selectedApi={selectedApi}
-            onSelectApi={setSelectedApi}
-            selectedDatabases={selectedDatabases}
-            onToggleDatabase={handleToggleDatabase}
-            selectedAuth={selectedAuth}
-            onSelectAuth={setSelectedAuth}
-            selectedAi={selectedAi}
-            onSelectAi={setSelectedAi}
-            selectedStyling={selectedStyling}
-            onSelectStyling={setSelectedStyling}
-            selectedIde={selectedIde}
-            onSelectIde={setSelectedIde}
-          />
-
-          {/* Intent Tags */}
-          <div className="space-y-1.5">
-            <span className="text-[11px] font-mono-code uppercase tracking-wider text-secondary font-semibold flex items-center gap-1.5">
-              <Sliders className="w-3.5 h-3.5 text-primary" />
-              <span>Architectural Intent</span>
-            </span>
-            <div className="flex flex-wrap gap-1.5">
-              {INTENT_TAGS.map((tag) => {
-                const isActive = selectedTags.includes(tag.id);
-                return (
-                  <button
-                    key={tag.id}
-                    type="button"
-                    onClick={() => handleToggleTag(tag.id)}
-                    className={`px-2.5 py-1 rounded-lg text-xs font-mono-code transition-all duration-200 cursor-pointer border active:scale-[0.98] ${
-                      isActive
-                        ? 'border-primary bg-primary/10 text-primary shadow-[0_0_12px_rgba(255,68,0,0.12)] font-semibold'
-                        : 'border-museum-gray bg-surface-container-lowest text-secondary hover:border-museum-gray/80 hover:text-on-background shadow-2xs'
-                    }`}
-                  >
-                    {tag.label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Action Trigger Buttons */}
-          <div className="grid grid-cols-2 gap-2 pt-1">
-            <button
-              type="button"
-              onClick={handleGeneratePlan}
-              disabled={isBuilding}
-              className="px-3 py-2.5 rounded-xl border border-museum-gray bg-surface-container-lowest hover:bg-surface-container hover:border-primary/30 text-on-background text-xs font-mono-code font-medium transition-all shadow-2xs active:scale-[0.98] disabled:opacity-40 cursor-pointer flex items-center justify-center gap-1.5"
-            >
-              <Layers className="w-3.5 h-3.5 text-primary" />
-              <span>Plan Blueprint</span>
-            </button>
-            <button
-              type="button"
-              onClick={handleAutonomousBuild}
-              disabled={isBuilding}
-              className="px-3 py-2.5 rounded-xl bg-primary hover:bg-primary-accent text-white text-xs font-mono-code font-bold transition-all shadow-[0_4px_16px_rgba(255,68,0,0.25)] hover:shadow-[0_6px_20px_rgba(255,68,0,0.35)] active:scale-[0.98] disabled:opacity-40 cursor-pointer flex items-center justify-center gap-1.5"
-            >
-              <Play className="w-3.5 h-3.5 fill-current" />
-              <span>{isBuilding ? 'Building...' : 'Auto Build'}</span>
-            </button>
-          </div>
-
-          {/* Real-time Collapsible Agent Execution Tree */}
-          <div className="pt-2">
-            <AgentTreeStatus
-              currentPhase={currentPhase}
-              stepTimes={stepTimes}
-              logs={executionLogs}
-              errorMessage={errorMessage}
-            />
-          </div>
-        </section>
-
-        {/* Center Panel: Blueprint Graph OR In-Browser Code Editor (5/12 on large) */}
-        <section
-          className={`h-full border-r border-museum-gray flex flex-col overflow-hidden bg-surface-container/20 ${
-            activeCenterTab === 'sandbox'
-              ? 'hidden'
-              : 'lg:col-span-5 flex'
-          } ${
-            mobileTab === 'blueprint' || mobileTab === 'code' ? 'block' : 'hidden lg:flex'
-          }`}
-        >
-          {activeCenterTab === 'blueprint' || mobileTab === 'blueprint' ? (
-            <div className="h-full flex flex-col overflow-hidden">
-              <ReferenceShelf onSelectChip={handleAppendReferenceToken} />
-              <div className="flex-1 w-full h-full overflow-hidden">
-                <ArchitectureGraphView
-                  floorplan={blueprint.floorplan}
-                  contract={blueprint.contract}
-                  isLoading={currentPhase === 'planning'}
-                />
               </div>
+
+              {/* Agent Execution Tree */}
+              <AgentTreeStatus
+                currentPhase={currentPhase}
+                stepTimes={stepTimes}
+                logs={executionLogs}
+                errorMessage={errorMessage}
+              />
             </div>
-          ) : (
-            <StudioCodeEditorView
-              files={studioFiles}
-              onFilesChange={setStudioFiles}
+
+            {/* Pinned Action Footer */}
+            <div className="shrink-0 p-3 border-t border-museum-gray bg-surface-container-lowest grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={handleGeneratePlan}
+                disabled={isBuilding}
+                className="h-9 min-w-0 px-3 rounded-xl border border-museum-gray bg-surface-container-lowest hover:bg-surface-container hover:border-primary/40 text-on-background text-xs font-body-md font-semibold transition-colors disabled:opacity-40 cursor-pointer flex items-center justify-center gap-1.5"
+              >
+                <Layers className="w-3.5 h-3.5 text-primary shrink-0" />
+                <span className="truncate">Plan Blueprint</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleAutonomousBuild}
+                disabled={isBuilding}
+                className="h-9 min-w-0 px-3 rounded-xl bg-primary hover:bg-primary-accent text-white text-xs font-body-md font-semibold transition-colors shadow-xs disabled:opacity-40 cursor-pointer flex items-center justify-center gap-1.5"
+              >
+                <Play className="w-3.5 h-3.5 fill-current shrink-0" />
+                <span className="truncate">{isBuilding ? 'Building...' : 'Auto Build'}</span>
+              </button>
+            </div>
+          </aside>
+
+          {/* Desktop Drag Resize Separator */}
+          {!leftSidebarCollapsed && (
+            <div
+              role="separator"
+              aria-orientation="vertical"
+              aria-label="Ubah lebar sidebar"
+              aria-valuenow={leftSidebarWidth}
+              aria-valuemin={280}
+              aria-valuemax={540}
+              tabIndex={0}
+              onPointerDown={handleSidebarResizeStart}
+              onDoubleClick={() => setLeftSidebarWidth(360)}
+              onKeyDown={(e) => {
+                if (e.key === 'ArrowLeft') setLeftSidebarWidth((w) => Math.max(280, w - 20));
+                if (e.key === 'ArrowRight') setLeftSidebarWidth((w) => Math.min(540, w + 20));
+              }}
+              title="Geser untuk ubah lebar, klik ganda untuk reset"
+              className={`hidden lg:flex w-1.5 shrink-0 cursor-col-resize items-center justify-center transition-colors ${
+                isResizingSidebar ? 'bg-primary/40' : 'bg-transparent hover:bg-primary/25'
+              }`}
             />
           )}
-        </section>
 
-        {/* Right Panel: Live Sandboxed Preview Frame & Logs (3/12 or expanded) */}
-        <section
-          className={`h-full flex flex-col overflow-hidden bg-surface ${
-            activeCenterTab === 'sandbox'
-              ? 'lg:col-span-8 flex'
-              : 'lg:col-span-3 flex'
-          } ${mobileTab === 'sandbox' ? 'block' : 'hidden lg:flex'}`}
-        >
-          <SandboxFrame
-            previewUrl={previewUrl}
-            sandboxId={sandboxId}
-            healthStatus={healthStatus}
-            logs={executionLogs}
-            onReset={handleResetSandbox}
-            onBuildTrigger={handleAutonomousBuild}
-            isBuilding={isBuilding}
-          />
-        </section>
-      </div>
+          {/* Single Main Workspace Panel (Blueprint OR Code OR Sandbox — never duplicated) */}
+          <main
+            className={`flex-1 min-w-0 h-full flex-col overflow-hidden bg-surface-container/20 ${
+              mobileTab === 'prompt' ? 'hidden lg:flex' : 'flex'
+            } ${isResizingSidebar ? 'pointer-events-none select-none' : ''}`}
+          >
+            {activeCenterTab === 'blueprint' && (
+              <div className="h-full flex flex-col overflow-hidden">
+                <ReferenceShelf onSelectChip={handleAppendReferenceToken} />
+                <div className="flex-1 w-full h-full overflow-hidden">
+                  <ArchitectureGraphView
+                    floorplan={blueprint.floorplan}
+                    contract={blueprint.contract}
+                    isLoading={currentPhase === 'planning'}
+                  />
+                </div>
+              </div>
+            )}
+
+            {activeCenterTab === 'code' && (
+              <StudioCodeEditorView
+                files={studioFiles}
+                onFilesChange={setStudioFiles}
+              />
+            )}
+
+            {activeCenterTab === 'sandbox' && (
+              <SandboxFrame
+                previewUrl={previewUrl}
+                sandboxId={sandboxId}
+                healthStatus={healthStatus}
+                logs={executionLogs}
+                onReset={handleResetSandbox}
+                onBuildTrigger={handleAutonomousBuild}
+                isBuilding={isBuilding}
+                projectName={projectTitle}
+                detectedArchetype={detectedArchetype}
+                prompt={prompt}
+                onExportGithub={() => setGithubExportOpen(true)}
+                onOpenUniversalHandoff={() => setUniversalHandoffOpen(true)}
+                onDownloadZip={handleQuickExport}
+              />
+            )}
+          </main>
+        </div>
       )}
+
+      <StudioToast toasts={toasts} onDismiss={dismissToast} />
     </div>
   );
 }

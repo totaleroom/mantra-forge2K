@@ -5,7 +5,6 @@ import {
   createSandbox,
   startSandbox,
   stopSandbox,
-  getSandbox,
   allocateEphemeralPort,
   stopAllSandboxes,
 } from "../server/lib/agentic/executionSandbox.js";
@@ -221,10 +220,10 @@ describe("Agentic App Builder V2 — Backend Engine", () => {
       expect(data.reply).toBeDefined();
       expect(data.patches.length).toBeGreaterThanOrEqual(1);
 
-      const patchedPrisma = data.updatedFiles.find((f: any) => f.path === "prisma/schema.prisma");
+      const patchedPrisma = data.updatedFiles.find((f: { path: string; content: string }) => f.path === "prisma/schema.prisma");
       expect(patchedPrisma.content).toContain("model WebhookLog");
 
-      const patchedApp = data.updatedFiles.find((f: any) => f.path === "src/App.jsx");
+      const patchedApp = data.updatedFiles.find((f: { path: string; content: string }) => f.path === "src/App.jsx");
       expect(patchedApp.content).toContain("bg-[#121212]");
     });
 
@@ -271,6 +270,83 @@ describe("Agentic App Builder V2 — Backend Engine", () => {
         body: JSON.stringify({ baseUrl: "https://example.com/v1", action: "invalid_action" }),
       });
       expect(res2.status).toBe(400);
+    });
+
+    it("generates multi-entity blueprints and uiComponents across SaaS, FinTech, AI, and E-Commerce", async () => {
+      const saasBp = await generateBlueprint("Build a multi-tenant SaaS invoice manager");
+      expect(saasBp.contract.entities.length).toBeGreaterThanOrEqual(4);
+      expect(saasBp.contract.entities.some((e) => e.name === "Invoice")).toBe(true);
+      expect(saasBp.contract.uiComponents?.length).toBeGreaterThanOrEqual(2);
+
+      const fintechBp = await generateBlueprint("Build a crypto trading portfolio tracker");
+      expect(fintechBp.contract.entities.some((e) => e.name === "Portfolio")).toBe(true);
+
+      const aiBp = await generateBlueprint("Build a RAG knowledge base copilot");
+      expect(aiBp.contract.entities.some((e) => e.name === "ChatSession")).toBe(true);
+
+      const ecomBp = await generateBlueprint("Build an ecommerce store with cart and checkout");
+      expect(ecomBp.contract.entities.some((e) => e.name === "Order")).toBe(true);
+    });
+
+    it("returns real fileContents, serves /files & /export-zip, and runs topological CPM calculation", async () => {
+      const buildRes = await agenticRouter.request("/api/agentic/build", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          prompt: "Build a 2-person CPM Gantt project tracker with WBS and predecessors",
+          mode: "instabox",
+        }),
+      });
+
+      expect(buildRes.status).toBe(200);
+      const buildData = await buildRes.json();
+      expect(buildData.success).toBe(true);
+      expect(buildData.port).toBeGreaterThan(1024);
+      expect(buildData.health.healthy).toBe(true);
+      expect(buildData.files.some((f: { path: string }) => f.path === "server.js")).toBe(true);
+      expect(buildData.files.some((f: { path: string }) => f.path === "package.json")).toBe(true);
+      expect(buildData.files.every((f: { path: string }) => f.path !== "0")).toBe(true);
+
+      try {
+        // Verify /api/agentic/sandbox/:id/files
+        const filesRes = await agenticRouter.request(`/api/agentic/sandbox/${buildData.sandboxId}/files`);
+        expect(filesRes.status).toBe(200);
+        const filesData = await filesRes.json();
+        expect(filesData.files.some((f: { path: string }) => f.path === "server.js")).toBe(true);
+
+        // Verify /api/agentic/sandbox/:id/export-zip returns valid ZIP magic bytes
+        const zipRes = await agenticRouter.request(`/api/agentic/sandbox/${buildData.sandboxId}/export-zip`);
+        expect(zipRes.status).toBe(200);
+        const zipBuf = new Uint8Array(await zipRes.arrayBuffer());
+        expect(zipBuf[0]).toBe(0x50); // 'P'
+        expect(zipBuf[1]).toBe(0x4b); // 'K'
+
+        // Verify topological CPM calculation updates dynamically when adding a longer critical task
+        await fetch(`${buildData.localHealthUrl}/api/tasks`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            wbsCode: "1.9",
+            title: "Production Load Test",
+            durationDays: 12,
+            predecessors: "1.4",
+            status: "pending",
+          }),
+        });
+        const cpmRes = await fetch(`${buildData.localHealthUrl}/api/cpm/calculate`, { method: "POST" });
+        expect(cpmRes.status).toBe(200);
+        const cpmData = await cpmRes.json();
+        expect(cpmData.success).toBe(true);
+        expect(cpmData.projectDurationDays).toBeGreaterThan(12);
+        expect(cpmData.criticalPathNodes).toContain("1.9");
+      } finally {
+        await stopSandbox(buildData.sandboxId);
+      }
+    });
+
+    it("GET /api/agentic/projects returns 401 when unauthenticated", async () => {
+      const res = await agenticRouter.request("/api/agentic/projects");
+      expect(res.status).toBe(401);
     });
   });
 });

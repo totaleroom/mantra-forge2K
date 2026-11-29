@@ -1,14 +1,15 @@
 import { Hono } from "hono";
+import { RESPONSE_ALREADY_SENT } from "@hono/node-server/utils/response";
 import { SSEServerTransport } from "@modelcontextprotocol/sdk/server/sse.js";
-import { mcpServer } from "../mcp.js";
+import { createMcpServer } from "../mcp.js";
 import { prisma } from "../auth.js";
 import { authMiddleware, isMcpEligible } from "../middleware/auth.js";
 import crypto from "crypto";
 import { bindSessionUser, unbindSession, getUserIdForSession, saveActivePackForUser, } from "../lib/activePackStore.js";
 import { userHasWorkspaceAccess } from "../lib/workspaceMembership.js";
 export const mcpRouter = new Hono();
-// Keep track of active SSE sessions
-const activeTransports = new Map();
+// Per-connection SSE session registry (isolated Server + SSEServerTransport per client)
+const activeSessions = new Map();
 function extractMcpToken(c) {
     const header = c.req.header("x-mcp-token") || "";
     if (header)
@@ -50,22 +51,21 @@ mcpRouter.get("/api/mcp", async (c) => {
     if (!nodeRes) {
         return c.json({ error: "Not running in a Node.js environment" }, 500);
     }
-    // Create transport mapping post messages to endpoint
+    // Create per-connection transport and isolated McpServer bound to the authenticated user
     const transport = new SSEServerTransport("/api/mcp/message", nodeRes);
-    activeTransports.set(transport.sessionId, transport);
-    // Bind the session to the authenticated user so POSTs can be verified.
-    const boundUserId = authenticatedUser?.id || null;
-    if (boundUserId) {
-        bindSessionUser(transport.sessionId, boundUserId);
-    }
-    await mcpServer.connect(transport);
+    const boundUserId = authenticatedUser.id;
+    const server = createMcpServer({ userId: boundUserId });
+    activeSessions.set(transport.sessionId, { transport, server, userId: boundUserId });
+    bindSessionUser(transport.sessionId, boundUserId);
+    await server.connect(transport);
     transport.onclose = () => {
-        activeTransports.delete(transport.sessionId);
+        activeSessions.delete(transport.sessionId);
         unbindSession(transport.sessionId);
+        void server.close();
         console.log(`[MCP SSE] Session disconnected: ${transport.sessionId}`);
     };
     console.log(`[MCP SSE] Session connected: ${transport.sessionId} (user: ${boundUserId})`);
-    return new Response(null);
+    return RESPONSE_ALREADY_SENT;
 });
 // POST /api/mcp/message - Receives messages for an active, authenticated SSE session
 mcpRouter.post("/api/mcp/message", async (c) => {
@@ -73,8 +73,8 @@ mcpRouter.post("/api/mcp/message", async (c) => {
     if (!sessionId) {
         return c.json({ error: "Missing sessionId parameter" }, 400);
     }
-    const transport = activeTransports.get(sessionId);
-    if (!transport) {
+    const session = activeSessions.get(sessionId);
+    if (!session) {
         return c.json({ error: "Invalid or expired sessionId" }, 404);
     }
     // The session must be bound to an authenticated user from the SSE connect.
@@ -101,8 +101,8 @@ mcpRouter.post("/api/mcp/message", async (c) => {
     if (!nodeReq || !nodeRes) {
         return c.json({ error: "Not running in Node.js environment" }, 500);
     }
-    await transport.handlePostMessage(nodeReq, nodeRes);
-    return c.text("OK");
+    await session.transport.handlePostMessage(nodeReq, nodeRes);
+    return RESPONSE_ALREADY_SENT;
 });
 // POST /api/mcp/active-pack - Saves the browser's active context pack to a
 // per-user path (no global last-writer-wins) and triggers MCP resource updates.
@@ -123,18 +123,22 @@ mcpRouter.post("/api/mcp/active-pack", authMiddleware, async (c) => {
         saveActivePackForUser(userContext.id, body);
         console.log(`[MCP Sync] Active pack saved for user ${userContext.id}: ${body.projectName}`);
         if (body.files) {
-            try {
-                await mcpServer.sendResourceListChanged();
-            }
-            catch (_e) {
-                // Ignore if no clients connected
-            }
-            for (const key of Object.keys(body.files)) {
+            for (const session of activeSessions.values()) {
+                if (session.userId !== userContext.id)
+                    continue;
                 try {
-                    await mcpServer.sendResourceUpdated({ uri: `mantra://project/${key}` });
+                    await session.server.sendResourceListChanged();
                 }
                 catch (_e) {
-                    // Ignore
+                    // Ignore closed client stream
+                }
+                for (const key of Object.keys(body.files)) {
+                    try {
+                        await session.server.sendResourceUpdated({ uri: `mantra://project/${key}` });
+                    }
+                    catch (_e) {
+                        // Ignore
+                    }
                 }
             }
         }
@@ -164,7 +168,8 @@ mcpRouter.get("/api/user/mcp-token", authMiddleware, async (c) => {
         return c.json({
             eligible,
             mcpToken: user.mcpToken || null,
-            // Header-based auth is preferred; the query token remains as a legacy
+            streamableUrl: `${base}/mcp`,
+            // Header-based auth on Streamable HTTP (/mcp) is preferred; the query token remains as a legacy
             // fallback for SSE EventSource clients that cannot set headers.
             connectionUrl: user.mcpToken ? `${base}/api/mcp?token=${user.mcpToken}` : "",
         });
@@ -195,7 +200,13 @@ mcpRouter.post("/api/user/mcp-token/generate", authMiddleware, async (c) => {
             where: { id: user.id },
             data: { mcpToken: token },
         });
-        return c.json({ success: true, mcpToken: token });
+        const base = new URL(c.req.url).origin;
+        return c.json({
+            success: true,
+            mcpToken: token,
+            streamableUrl: `${base}/mcp`,
+            connectionUrl: `${base}/api/mcp?token=${token}`,
+        });
     }
     catch (err) {
         console.error("[MCP Token] generate failed:", err.message);

@@ -11,6 +11,7 @@ import { reflectionRouter } from "./routes/reflection.js";
 import { adminRouter } from "./routes/admin.js";
 import { telemetryRouter } from "./routes/telemetry.js";
 import { mcpRouter } from "./routes/mcp-sse.js";
+import { mcpStreamableRouter } from "./routes/mcp-streamable.js";
 import { webhooksRouter } from "./routes/webhooks.js";
 import { whatsappRouter } from "./routes/whatsapp.js";
 import { billingRouter } from "./routes/billing.js";
@@ -28,7 +29,7 @@ import { getCookie } from "hono/cookie";
 import { aiProxyLimiter, abuseLimiter, makeRateLimitMiddleware, hashKey, } from "./lib/concurrency/rateLimiter.js";
 import { SESSION_COOKIE_NAME } from "./lib/session.js";
 import { sessionLogoutInvalidator } from "./middleware/auth.js";
-dotenv.config();
+dotenv.config({ quiet: true });
 const isProd = process.env.NODE_ENV === "production";
 // Only bypass SSL in explicit development mode (never in production)
 if (!isProd && process.env.NODE_TLS_REJECT_UNAUTHORIZED === "0") {
@@ -47,7 +48,15 @@ const allowedOrigins = (() => {
 })();
 app.use("*", cors({
     origin: allowedOrigins,
-    allowHeaders: ["Content-Type", "Authorization", "x-hermes-token", "x-workspace-id"],
+    allowHeaders: [
+        "Content-Type",
+        "Authorization",
+        "Accept",
+        "Mcp-Session-Id",
+        "x-mcp-token",
+        "x-hermes-token",
+        "x-workspace-id",
+    ],
     allowMethods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
     credentials: true,
 }));
@@ -123,6 +132,7 @@ app.route("/", intentRouter);
 app.route("/", handoverRouter);
 app.route("/", telemetryRouter);
 app.route("/", mcpRouter);
+app.route("/", mcpStreamableRouter);
 app.route("/", webhooksRouter);
 app.route("/", whatsappRouter);
 app.route("/", billingRouter);

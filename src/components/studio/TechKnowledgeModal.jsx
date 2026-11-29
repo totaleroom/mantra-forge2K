@@ -107,9 +107,9 @@ export default function TechKnowledgeModal({
               <BookOpen className="w-4 h-4" />
             </div>
             <div>
-              <h3 className="text-base font-bold font-head text-on-background flex items-center gap-2">
+              <h3 className="text-base font-bold font-display-xl text-on-background flex items-center gap-2">
                 Tech Stack Knowledge Library
-                <span className="text-[10px] font-mono-code font-bold px-2 py-0.5 rounded-full bg-primary/10 text-primary border border-primary/20">
+                <span className="text-[10px] font-body-md font-bold px-2 py-0.5 rounded-full bg-primary/10 text-primary border border-primary/20">
                   Beginner & Pro Guide
                 </span>
               </h3>
@@ -136,7 +136,7 @@ export default function TechKnowledgeModal({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Cari teknologi, framework, database (e.g. Next.js, Postgres, Hono, Supabase)..."
-              className="w-full pl-9 pr-3 py-1.5 rounded-xl bg-surface border border-museum-gray text-xs font-mono-code text-on-background placeholder:text-secondary focus:outline-none focus:border-primary"
+              className="w-full pl-9 pr-3 py-1.5 rounded-xl bg-surface border border-museum-gray text-xs font-body-md text-on-background placeholder:text-secondary focus:outline-none focus:border-primary"
             />
             {searchQuery && (
               <button
@@ -153,7 +153,7 @@ export default function TechKnowledgeModal({
             <select
               value={activeCategory}
               onChange={(e) => setActiveCategory(e.target.value)}
-              className="px-3 py-1.5 rounded-xl bg-surface border border-museum-gray text-xs font-mono-code text-on-background focus:outline-none focus:border-primary cursor-pointer"
+              className="px-3 py-1.5 rounded-xl bg-surface border border-museum-gray text-xs font-body-md text-on-background focus:outline-none focus:border-primary cursor-pointer"
             >
               {categories.map((c) => (
                 <option key={c.id} value={c.id}>
@@ -168,7 +168,7 @@ export default function TechKnowledgeModal({
         <div className="flex-1 grid grid-cols-1 md:grid-cols-12 min-h-0 overflow-hidden">
           {/* Tech List Sidebar (4 cols on medium+) */}
           <div className="md:col-span-4 border-r border-museum-gray overflow-y-auto p-2.5 space-y-1 bg-surface-container-low/20 scrollbar-thin">
-            <div className="text-[10px] font-mono-code font-bold uppercase tracking-wider text-secondary px-2 py-1 flex items-center justify-between">
+            <div className="text-[10px] font-body-md font-bold uppercase tracking-wider text-secondary px-2 py-1 flex items-center justify-between">
               <span>Technologies ({filteredTechList.length})</span>
             </div>
             {filteredTechList.length === 0 ? (
@@ -183,7 +183,7 @@ export default function TechKnowledgeModal({
                     key={t.key}
                     type="button"
                     onClick={() => setCurrentTechKey(t.key)}
-                    className={`w-full text-left px-3 py-2 rounded-xl text-xs font-mono-code transition-all flex items-center justify-between cursor-pointer border ${
+                    className={`w-full text-left px-3 py-2 rounded-xl text-xs font-body-md transition-colors flex items-center justify-between cursor-pointer border ${
                       isSelected
                         ? 'bg-primary/10 text-primary border-primary/30 font-bold shadow-2xs'
                         : 'bg-surface hover:bg-surface-container text-on-background border-transparent'
@@ -212,21 +212,21 @@ export default function TechKnowledgeModal({
                 {/* Tech Title & Badges */}
                 <div className="flex flex-wrap items-start justify-between gap-3 pb-3 border-b border-museum-gray">
                   <div>
-                    <span className="text-[10px] font-mono-code uppercase tracking-wider text-primary font-bold">
+                    <span className="text-[10px] font-body-md uppercase tracking-wider text-primary font-bold">
                       {activeTech.categoryLabel}
                     </span>
-                    <h2 className="text-xl font-bold font-head text-on-background mt-0.5">
+                    <h2 className="text-xl font-bold font-display-xl text-on-background mt-0.5">
                       {activeTech.label}
                     </h2>
                   </div>
 
                   <div className="flex items-center gap-2">
-                    <span className="px-2.5 py-1 rounded-lg bg-surface-container border border-museum-gray text-xs font-mono-code flex items-center gap-1 font-semibold">
+                    <span className="px-2.5 py-1 rounded-lg bg-surface-container border border-museum-gray text-xs font-body-md flex items-center gap-1 font-semibold">
                       <Star className="w-3.5 h-3.5 text-amber-500 fill-amber-500" />
                       Score: {activeTech.score}/10
                     </span>
                     <span
-                      className={`px-2.5 py-1 rounded-lg text-xs font-mono-code font-bold border ${
+                      className={`px-2.5 py-1 rounded-lg text-xs font-body-md font-bold border ${
                         activeTech.sent === 'positive'
                           ? 'bg-emerald-500/10 text-emerald-600 border-emerald-300'
                           : activeTech.sent === 'mixed'
@@ -245,7 +245,7 @@ export default function TechKnowledgeModal({
 
                 {/* Concept & Background */}
                 <div className="space-y-1.5">
-                  <h4 className="text-xs font-mono-code font-bold uppercase tracking-wider text-secondary flex items-center gap-1.5">
+                  <h4 className="text-xs font-body-md font-bold uppercase tracking-wider text-secondary flex items-center gap-1.5">
                     <BookOpen className="w-3.5 h-3.5 text-primary" />
                     <span>Latar Belakang & Konsep (Untuk Awam)</span>
                   </h4>
@@ -257,11 +257,11 @@ export default function TechKnowledgeModal({
                 {/* Benchmarks & Performance */}
                 {activeTech.bench && (
                   <div className="space-y-1.5">
-                    <h4 className="text-xs font-mono-code font-bold uppercase tracking-wider text-secondary flex items-center gap-1.5">
+                    <h4 className="text-xs font-body-md font-bold uppercase tracking-wider text-secondary flex items-center gap-1.5">
                       <Zap className="w-3.5 h-3.5 text-primary" />
                       <span>Benchmark & Real-World Speed</span>
                     </h4>
-                    <div className="p-3 rounded-xl bg-surface-container-low border border-museum-gray text-xs font-mono-code leading-relaxed text-on-background/80">
+                    <div className="p-3 rounded-xl bg-surface-container-low border border-museum-gray text-xs font-body-md leading-relaxed text-on-background/80">
                       {activeTech.bench}
                     </div>
                   </div>
@@ -270,11 +270,11 @@ export default function TechKnowledgeModal({
                 {/* Cost Reality */}
                 {activeTech.cost && (
                   <div className="space-y-1.5">
-                    <h4 className="text-xs font-mono-code font-bold uppercase tracking-wider text-secondary flex items-center gap-1.5">
+                    <h4 className="text-xs font-body-md font-bold uppercase tracking-wider text-secondary flex items-center gap-1.5">
                       <DollarSign className="w-3.5 h-3.5 text-emerald-600" />
                       <span>Realitas Biaya (Cost Reality)</span>
                     </h4>
-                    <div className="p-3 rounded-xl bg-emerald-500/5 border border-emerald-300/40 text-xs font-mono-code leading-relaxed text-on-background/80">
+                    <div className="p-3 rounded-xl bg-emerald-500/5 border border-emerald-300/40 text-xs font-body-md leading-relaxed text-on-background/80">
                       {activeTech.cost}
                     </div>
                   </div>
@@ -285,7 +285,7 @@ export default function TechKnowledgeModal({
                   {/* Pros */}
                   {activeTech.pros && activeTech.pros.length > 0 && (
                     <div className="p-3.5 rounded-xl bg-emerald-500/5 border border-emerald-300/40 space-y-2">
-                      <h5 className="text-[11px] font-mono-code font-bold uppercase tracking-wider text-emerald-700 flex items-center gap-1.5">
+                      <h5 className="text-[11px] font-body-md font-bold uppercase tracking-wider text-emerald-700 flex items-center gap-1.5">
                         <ThumbsUp className="w-3.5 h-3.5" />
                         <span>Kelebihan (Pros)</span>
                       </h5>
@@ -303,7 +303,7 @@ export default function TechKnowledgeModal({
                   {/* Cons */}
                   {activeTech.cons && activeTech.cons.length > 0 && (
                     <div className="p-3.5 rounded-xl bg-rose-500/5 border border-rose-300/40 space-y-2">
-                      <h5 className="text-[11px] font-mono-code font-bold uppercase tracking-wider text-rose-700 flex items-center gap-1.5">
+                      <h5 className="text-[11px] font-body-md font-bold uppercase tracking-wider text-rose-700 flex items-center gap-1.5">
                         <AlertTriangle className="w-3.5 h-3.5" />
                         <span>Kekurangan (Cons)</span>
                       </h5>
@@ -322,7 +322,7 @@ export default function TechKnowledgeModal({
                 {/* Avoid If */}
                 {activeTech.avoid && activeTech.avoid.length > 0 && (
                   <div className="p-3.5 rounded-xl bg-amber-500/5 border border-amber-300/40 space-y-1.5">
-                    <h5 className="text-[11px] font-mono-code font-bold uppercase tracking-wider text-amber-700 flex items-center gap-1.5">
+                    <h5 className="text-[11px] font-body-md font-bold uppercase tracking-wider text-amber-700 flex items-center gap-1.5">
                       <Ban className="w-3.5 h-3.5" />
                       <span>Hindari Penggunaan Jika (Avoid If)</span>
                     </h5>
@@ -340,7 +340,7 @@ export default function TechKnowledgeModal({
                 {/* Reddit / Community Sentiment */}
                 {activeTech.reddit && (
                   <div className="space-y-1.5">
-                    <h4 className="text-xs font-mono-code font-bold uppercase tracking-wider text-secondary flex items-center gap-1.5">
+                    <h4 className="text-xs font-body-md font-bold uppercase tracking-wider text-secondary flex items-center gap-1.5">
                       <MessageSquare className="w-3.5 h-3.5 text-primary" />
                       <span>Opini Komunitas Developer (Reddit / Hacker News)</span>
                     </h4>
@@ -359,7 +359,7 @@ export default function TechKnowledgeModal({
                         onSelectTech(activeTech.key, activeTech.categoryKey);
                         onClose();
                       }}
-                      className="px-4 py-2 rounded-xl bg-primary text-white font-bold text-xs hover:bg-primary-accent transition-all flex items-center gap-2 cursor-pointer shadow-sm"
+                      className="px-4 py-2 rounded-xl bg-primary text-white font-bold text-xs hover:bg-primary-accent transition-colors flex items-center gap-2 cursor-pointer shadow-sm"
                     >
                       <Check className="w-4 h-4" />
                       <span>Pilih {activeTech.label} untuk Blueprint</span>

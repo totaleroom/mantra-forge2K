@@ -8,9 +8,10 @@
 import { Hono } from "hono";
 import fs from "node:fs";
 import path from "node:path";
-import { execSync } from "node:child_process";
+import JSZip from "jszip";
 import { authMiddleware } from "../middleware/auth.js";
 import { prisma } from "../auth.js";
+import { enqueueWrite } from "../lib/concurrency/writeQueue.js";
 import { generateBlueprint } from "../lib/agentic/blueprintEngine.js";
 import { scaffoldWorkspace } from "../lib/agentic/scaffoldEngine.js";
 import { createSandbox, startSandbox, stopSandbox, getSandbox, listSandboxes, } from "../lib/agentic/executionSandbox.js";
@@ -108,8 +109,8 @@ agenticRouter.post("/api/agentic/build", async (c) => {
         });
         // 3. Boot sandbox execution
         await startSandbox(sandbox.id);
-        // 4. Verify health and check for syntax errors
-        const health = await verifySandboxHealth(sandbox.previewUrl, {
+        // 4. Verify health and check for syntax errors using local loopback URL
+        const health = await verifySandboxHealth(sandbox.localHealthUrl, {
             logs: sandbox.logs,
             retries: 10,
             intervalMs: 250,
@@ -117,87 +118,85 @@ agenticRouter.post("/api/agentic/build", async (c) => {
         if (!health.healthy) {
             sandbox.status = "unhealthy";
         }
-        // Persist to user workspace so project appears in Mantra Forge history / dashboard
-        try {
-            const user = c.get("user");
-            let targetWorkspaceId = null;
-            if (user && user.id && user.id !== "guest_user") {
-                const membership = await prisma.member.findFirst({
-                    where: { userId: user.id },
-                });
-                if (membership) {
-                    targetWorkspaceId = membership.workspaceId;
-                }
-            }
-            if (!targetWorkspaceId) {
-                // Fallback to default admin workspace so admin@mantra.com can always review
-                const adminUser = await prisma.user.findUnique({
-                    where: { email: "admin@mantra.com" },
-                });
-                if (adminUser) {
-                    const adminMembership = await prisma.member.findFirst({
-                        where: { userId: adminUser.id },
+        // Persist to user workspace when DATABASE_URL is configured
+        if (process.env.DATABASE_URL) {
+            try {
+                const user = c.get("user");
+                let targetWorkspaceId = null;
+                if (user && user.id && user.id !== "guest_user") {
+                    const membership = await prisma.member.findFirst({
+                        where: { userId: user.id },
                     });
-                    if (adminMembership) {
-                        targetWorkspaceId = adminMembership.workspaceId;
+                    if (membership) {
+                        targetWorkspaceId = membership.workspaceId;
                     }
                 }
+                if (!targetWorkspaceId) {
+                    const adminUser = await prisma.user.findUnique({
+                        where: { email: "admin@mantra.com" },
+                    });
+                    if (adminUser) {
+                        const adminMembership = await prisma.member.findFirst({
+                            where: { userId: adminUser.id },
+                        });
+                        if (adminMembership) {
+                            targetWorkspaceId = adminMembership.workspaceId;
+                        }
+                    }
+                }
+                if (targetWorkspaceId) {
+                    const packFilesInput = Object.entries(scaffold.fileContents).map(([key, content]) => ({
+                        branch: "main",
+                        key,
+                        filename: path.basename(key),
+                        content: typeof content === "string" ? content : JSON.stringify(content),
+                    }));
+                    const prefsJson = JSON.stringify({
+                        previewUrl: sandbox.previewUrl,
+                        sandboxId: sandbox.id,
+                        port: sandbox.port,
+                        framework: blueprint.framework,
+                        status: sandbox.status,
+                    });
+                    await enqueueWrite(() => prisma.$transaction(async (tx) => {
+                        const existingPack = await tx.contextPack.findFirst({
+                            where: { workspaceId: targetWorkspaceId, projectName: blueprint.appName },
+                        });
+                        if (existingPack) {
+                            await tx.generatedFile.deleteMany({
+                                where: { packId: existingPack.id },
+                            });
+                            await tx.contextPack.update({
+                                where: { id: existingPack.id },
+                                data: {
+                                    oneLiner: blueprint.description,
+                                    idea: blueprint.prompt,
+                                    preferences: prefsJson,
+                                    files: { create: packFilesInput },
+                                },
+                            });
+                        }
+                        else {
+                            await tx.contextPack.create({
+                                data: {
+                                    workspaceId: targetWorkspaceId,
+                                    projectName: blueprint.appName,
+                                    oneLiner: blueprint.description,
+                                    mode: "app",
+                                    idea: blueprint.prompt,
+                                    preferences: prefsJson,
+                                    files: { create: packFilesInput },
+                                },
+                            });
+                        }
+                    }));
+                }
             }
-            if (targetWorkspaceId) {
-                const packFilesInput = Object.entries(scaffold.files).map(([key, content]) => ({
-                    branch: "main",
-                    key,
-                    filename: key,
-                    content: typeof content === "string" ? content : JSON.stringify(content),
-                }));
-                const existingPack = await prisma.contextPack.findFirst({
-                    where: { workspaceId: targetWorkspaceId, projectName: blueprint.appName },
-                });
-                if (existingPack) {
-                    await prisma.generatedFile.deleteMany({
-                        where: { packId: existingPack.id },
-                    });
-                    await prisma.contextPack.update({
-                        where: { id: existingPack.id },
-                        data: {
-                            oneLiner: blueprint.description,
-                            idea: blueprint.prompt,
-                            preferences: JSON.stringify({
-                                previewUrl: sandbox.previewUrl,
-                                sandboxId: sandbox.id,
-                                port: sandbox.port,
-                                framework: blueprint.framework,
-                                status: sandbox.status,
-                            }),
-                            files: { create: packFilesInput },
-                        },
-                    });
-                }
-                else {
-                    await prisma.contextPack.create({
-                        data: {
-                            workspaceId: targetWorkspaceId,
-                            projectName: blueprint.appName,
-                            oneLiner: blueprint.description,
-                            mode: "app",
-                            idea: blueprint.prompt,
-                            preferences: JSON.stringify({
-                                previewUrl: sandbox.previewUrl,
-                                sandboxId: sandbox.id,
-                                port: sandbox.port,
-                                framework: blueprint.framework,
-                                status: sandbox.status,
-                            }),
-                            files: { create: packFilesInput },
-                        },
-                    });
-                }
+            catch (saveErr) {
+                console.error("[Agentic] Workspace pack persistence error:", saveErr);
             }
         }
-        catch (saveErr) {
-            console.error("[Agentic] Workspace pack persistence error:", saveErr);
-        }
-        const filesList = Object.entries(scaffold.files).map(([filePath, content]) => {
+        const filesList = Object.entries(scaffold.fileContents).map(([filePath, content]) => {
             const ext = path.extname(filePath).toLowerCase();
             const langMap = {
                 ".js": "javascript",
@@ -222,6 +221,8 @@ agenticRouter.post("/api/agentic/build", async (c) => {
             success: true,
             buildId: scaffold.workspaceId,
             sandboxId: sandbox.id,
+            port: sandbox.port,
+            localHealthUrl: sandbox.localHealthUrl,
             status: sandbox.status,
             previewUrl: sandbox.previewUrl,
             blueprintId: blueprint.id,
@@ -562,7 +563,7 @@ agenticRouter.get("/api/agentic/sandbox/:id/files", async (c) => {
     }
 });
 // GET /api/agentic/sandbox/:id/export-zip
-agenticRouter.get("/api/agentic/sandbox/:id/export-zip", (c) => {
+agenticRouter.get("/api/agentic/sandbox/:id/export-zip", async (c) => {
     const id = c.req.param("id");
     const s = getSandbox(id);
     if (!s) {
@@ -574,17 +575,124 @@ agenticRouter.get("/api/agentic/sandbox/:id/export-zip", (c) => {
     }
     try {
         const slug = (s.appName || "app").toLowerCase().replace(/[^a-z0-9]+/g, "-");
-        const zipBuffer = execSync("zip -r - . -x 'node_modules/*' -x '.git/*'", {
-            cwd: workspacePath,
-            maxBuffer: 50 * 1024 * 1024,
-        });
+        const zip = new JSZip();
+        function addDirToZip(currentDir, relPrefix = "") {
+            const items = fs.readdirSync(currentDir, { withFileTypes: true });
+            for (const item of items) {
+                if (item.name === "node_modules" || item.name === ".git")
+                    continue;
+                const fullPath = path.join(currentDir, item.name);
+                const relPath = relPrefix ? `${relPrefix}/${item.name}` : item.name;
+                if (item.isDirectory()) {
+                    addDirToZip(fullPath, relPath);
+                }
+                else if (item.isFile()) {
+                    zip.file(relPath, fs.readFileSync(fullPath));
+                }
+            }
+        }
+        addDirToZip(workspacePath);
+        const zipBuffer = await zip.generateAsync({ type: "nodebuffer", compression: "DEFLATE" });
         c.header("Content-Type", "application/zip");
         c.header("Content-Disposition", `attachment; filename="${slug}-codebase.zip"`);
         c.header("Content-Length", String(zipBuffer.length));
-        return c.body(zipBuffer);
+        return c.body(new Uint8Array(zipBuffer));
     }
     catch (err) {
         const message = err instanceof Error ? err.message : "Failed to generate zip export";
+        return c.json({ success: false, error: message }, 500);
+    }
+});
+// GET /api/agentic/projects - List saved projects in authenticated user's workspace
+agenticRouter.get("/api/agentic/projects", async (c) => {
+    const user = c.get("user");
+    if (!user || !user.id || user.id === "guest_user") {
+        return c.json({ success: false, error: "Authentication required" }, 401);
+    }
+    if (!process.env.DATABASE_URL) {
+        return c.json({ success: true, projects: [] });
+    }
+    try {
+        const membership = await prisma.member.findFirst({
+            where: { userId: user.id },
+        });
+        if (!membership) {
+            return c.json({ success: true, projects: [] });
+        }
+        const projects = await prisma.contextPack.findMany({
+            where: { workspaceId: membership.workspaceId },
+            orderBy: { updatedAt: "desc" },
+            take: 30,
+            include: { _count: { select: { files: true } } },
+        });
+        return c.json({ success: true, projects });
+    }
+    catch (err) {
+        const message = err instanceof Error ? err.message : "Failed to load projects";
+        return c.json({ success: false, error: message }, 500);
+    }
+});
+// POST /api/agentic/projects/save - Save or update project in authenticated user's workspace
+agenticRouter.post("/api/agentic/projects/save", async (c) => {
+    const user = c.get("user");
+    if (!user || !user.id || user.id === "guest_user") {
+        return c.json({ success: false, error: "Authentication required" }, 401);
+    }
+    if (!process.env.DATABASE_URL) {
+        return c.json({ success: false, error: "Database not configured" }, 503);
+    }
+    try {
+        const body = await c.req.json().catch(() => ({}));
+        const projectName = String(body.projectName || "").trim();
+        if (!projectName) {
+            return c.json({ success: false, error: "projectName is required" }, 400);
+        }
+        const membership = await prisma.member.findFirst({
+            where: { userId: user.id },
+        });
+        if (!membership) {
+            return c.json({ success: false, error: "Workspace membership not found" }, 403);
+        }
+        const files = Array.isArray(body.files)
+            ? body.files.map((f) => ({
+                branch: "main",
+                key: String(f.path || f.name || "file.txt"),
+                filename: path.basename(String(f.path || f.name || "file.txt")),
+                content: typeof f.content === "string" ? f.content : "",
+            }))
+            : [];
+        const saved = await enqueueWrite(() => prisma.$transaction(async (tx) => {
+            const existing = await tx.contextPack.findFirst({
+                where: { workspaceId: membership.workspaceId, projectName },
+            });
+            if (existing) {
+                await tx.generatedFile.deleteMany({ where: { packId: existing.id } });
+                return tx.contextPack.update({
+                    where: { id: existing.id },
+                    data: {
+                        oneLiner: String(body.oneLiner || projectName),
+                        idea: String(body.idea || projectName),
+                        preferences: body.preferences ? JSON.stringify(body.preferences) : existing.preferences,
+                        files: { create: files },
+                    },
+                });
+            }
+            return tx.contextPack.create({
+                data: {
+                    workspaceId: membership.workspaceId,
+                    projectName,
+                    oneLiner: String(body.oneLiner || projectName),
+                    mode: "app",
+                    idea: String(body.idea || projectName),
+                    preferences: body.preferences ? JSON.stringify(body.preferences) : null,
+                    files: { create: files },
+                },
+            });
+        }));
+        return c.json({ success: true, project: saved });
+    }
+    catch (err) {
+        const message = err instanceof Error ? err.message : "Failed to save project";
         return c.json({ success: false, error: message }, 500);
     }
 });

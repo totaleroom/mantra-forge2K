@@ -37,7 +37,7 @@ function checkYamlFrontmatter(content) {
   }
 
   // Check for basic YAML structure (key: value pairs)
-  const hasKeyValue = /^\s*\w[\w\-]*\s*:/m.test(yamlBlock);
+  const hasKeyValue = /^\s*\w[\w-]*\s*:/m.test(yamlBlock);
   if (!hasKeyValue) {
     return { valid: false, detail: 'YAML frontmatter contains no valid key-value pairs' };
   }
@@ -372,6 +372,35 @@ function checkPackageJsonParses(content) {
 }
 
 /**
+ * Verify OpenAPI 3.1 YAML stub contains required top-level sections.
+ */
+function checkOpenApiSpec(content) {
+  if (!content) return { valid: true, detail: 'No content', skipped: true };
+  const text = String(content);
+  const missing = [];
+  if (!/openapi:\s*["']?3\.1/m.test(text)) missing.push('openapi 3.1');
+  if (!/^info:/m.test(text)) missing.push('info');
+  if (!/^paths:/m.test(text)) missing.push('paths');
+  if (!/^components:/m.test(text)) missing.push('components');
+  return {
+    valid: missing.length === 0,
+    detail: missing.length === 0 ? 'OpenAPI 3.1 structure valid' : `Missing OpenAPI section(s): ${missing.join(', ')}`,
+  };
+}
+
+const CRITICAL_CHECK_NAMES = new Set([
+  'Entity Contract (P2.1)',
+  'Prisma Parse',
+  'IR Duplicate Fields',
+  'IR ↔ Prisma Alignment',
+  'IR Vertical Slice',
+  'package.json JSON',
+  'JSON Blocks',
+  'Basic Syntax',
+  'OpenAPI 3.1 Spec',
+]);
+
+/**
  * Validate an entire generated context pack.
  * 
  * @param {Object} files - Map of { fileKey: content }
@@ -411,7 +440,11 @@ export function validatePack(files, meta) {
       checks.push({ name: 'Cross-File References', ...crossRefCheck });
       checks.push({ name: 'Entity Contract (P2.1)', ...contractCheck });
     }
-    if (key === 'schema_md' && !files.api_conventions) {
+    if (key === 'openapi_yaml') {
+      checks.push({ name: 'OpenAPI 3.1 Spec', ...checkOpenApiSpec(content) });
+      checks.push({ name: 'Entity Contract (P2.1)', ...contractCheck });
+    }
+    if (key === 'schema_md' && !files.api_conventions && !files.openapi_yaml) {
       checks.push({ name: 'Entity Contract (P2.1)', ...contractCheck });
     }
     if (key === 'bo_01' || key === 'bo_02' || key === 'bo_03') {
@@ -432,14 +465,19 @@ export function validatePack(files, meta) {
     if (key === 'server_routes_resource') {
       checks.push({ name: 'IR Vertical Slice', ...irCheck.checks.verticalSlice });
     }
+    if (key === 'src_resource_list') {
+      checks.push({ name: 'Entity Contract (P2.1)', ...contractCheck });
+    }
 
     // Filter out skipped checks for status calculation
     const activeChecks = checks.filter(c => !c.skipped);
-    const failCount = activeChecks.filter(c => !c.valid).length;
+    const failedChecks = activeChecks.filter(c => !c.valid);
+    const failCount = failedChecks.length;
+    const hasCriticalFailure = failedChecks.some(c => CRITICAL_CHECK_NAMES.has(c.name));
 
     let status = 'pass';
-    if (failCount > 0 && failCount <= 1) status = 'warn';
-    if (failCount > 1) status = 'fail';
+    if (failCount === 1 && !hasCriticalFailure) status = 'warn';
+    if (failCount > 1 || hasCriticalFailure) status = 'fail';
 
     results[key] = { status, checks };
   }

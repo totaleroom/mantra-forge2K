@@ -28,6 +28,7 @@ import { authClient } from '../../lib/auth-client';
 import { AdminUsersView, AdminWorkspacesView, AdminWikiView } from './AdminCockpitViews';
 import { DevFlagsPanel, DeveloperConnectionPanel, TierFeaturesPanel, SettingsTierGatePanel } from './SettingsPanels';
 import SettingsModalSidebar from './SettingsModalSidebar';
+import { MCP_HARNESSES, buildAgentHandoffConfig } from '../../lib/mcpHandoffConfig';
 import SettingsMobileTabBar from './SettingsMobileTabBar';
 import SettingsPanelShell from './SettingsPanelShell';
 import HealthMonitorPanel from './HealthMonitorPanel';
@@ -73,6 +74,7 @@ export default function SettingsModal({
   // MCP States
   const [mcpToken, setMcpToken] = useState('');
   const [mcpConnectionUrl, setMcpConnectionUrl] = useState('');
+  const [mcpStreamableUrl, setMcpStreamableUrl] = useState('');
   const [mcpEligible, setMcpEligible] = useState(false);
   const [mcpLoading, setMcpLoading] = useState(false);
   const [mcpError, setMcpError] = useState('');
@@ -93,6 +95,8 @@ export default function SettingsModal({
       setMcpEligible(data.eligible);
       setMcpToken(data.mcpToken || '');
       setMcpConnectionUrl(data.connectionUrl || '');
+      const base = API_BASE.startsWith('http') ? API_BASE.replace(/\/$/, '') : window.location.origin;
+      setMcpStreamableUrl(data.streamableUrl || `${base}/mcp`);
     } catch (err) {
       setMcpError(err.message);
     } finally {
@@ -114,8 +118,9 @@ export default function SettingsModal({
         throw new Error(data.error || 'Failed to generate token');
       }
       setMcpToken(data.mcpToken);
-      const base = API_BASE.startsWith('http') ? API_BASE : window.location.origin;
-      setMcpConnectionUrl(`${base}/api/mcp?token=${data.mcpToken}`);
+      const base = API_BASE.startsWith('http') ? API_BASE.replace(/\/$/, '') : window.location.origin;
+      setMcpStreamableUrl(data.streamableUrl || `${base}/mcp`);
+      setMcpConnectionUrl(data.connectionUrl || `${base}/api/mcp?token=${data.mcpToken}`);
     } catch (err) {
       setMcpError(err.message);
     } finally {
@@ -2668,9 +2673,52 @@ export default function SettingsModal({
                           </div>
                         </div>
 
-                        {/* Connection URL Input Row */}
+                        {/* Streamable HTTP Endpoint Row */}
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                          <label style={{ fontSize: 11, fontFamily: C.mono, color: C.outline }}>SSE CONNECTION URL</label>
+                          <label style={{ fontSize: 11, fontFamily: C.mono, color: C.outline }}>STREAMABLE HTTP ENDPOINT (/mcp, Bearer auth)</label>
+                          <div style={{ display: 'flex', gap: 8 }}>
+                            <input
+                              type="text"
+                              readOnly
+                              value={mcpStreamableUrl || `${API_BASE.startsWith('http') ? API_BASE.replace(/\/$/, '') : window.location.origin}/mcp`}
+                              style={{
+                                flex: 1,
+                                padding: '10px 14px',
+                                borderRadius: 8,
+                                border: `1px solid ${C.outlineVar}66`,
+                                background: C.white,
+                                fontFamily: C.mono,
+                                fontSize: 12,
+                                color: C.onSurf,
+                                outline: 'none'
+                              }}
+                            />
+                            <button
+                              onClick={() => {
+                                const url = mcpStreamableUrl || `${API_BASE.startsWith('http') ? API_BASE.replace(/\/$/, '') : window.location.origin}/mcp`;
+                                navigator.clipboard.writeText(url);
+                                alert('Streamable HTTP endpoint URL copied!');
+                              }}
+                              style={{
+                                padding: '0 12px',
+                                border: `1px solid ${C.outlineVar}66`,
+                                borderRadius: 8,
+                                background: C.white,
+                                cursor: 'pointer',
+                                fontSize: 12,
+                                fontWeight: 500,
+                                fontFamily: C.body,
+                                color: C.onSurfVar
+                              }}
+                            >
+                              Copy
+                            </button>
+                          </div>
+                        </div>
+
+                        {/* Legacy SSE Fallback URL Input Row */}
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                          <label style={{ fontSize: 11, fontFamily: C.mono, color: C.outline }}>LEGACY SSE FALLBACK URL</label>
                           <div style={{ display: 'flex', gap: 8 }}>
                             <input
                               type="text"
@@ -2691,7 +2739,7 @@ export default function SettingsModal({
                             <button
                               onClick={() => {
                                 navigator.clipboard.writeText(mcpConnectionUrl);
-                                alert('SSE connection URL copied to clipboard!');
+                                alert('Legacy SSE connection URL copied to clipboard!');
                               }}
                               style={{
                                 padding: '0 12px',
@@ -2733,140 +2781,41 @@ export default function SettingsModal({
                     )}
                   </div>
 
-                  {/* Documentation Guides */}
+                  {/* Documentation Guides (Streamable HTTP /mcp) */}
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
                     <h4 style={{ fontFamily: C.head, fontSize: 16, fontWeight: 600, color: C.navy, margin: 0 }}>
-                      Setup Instructions
+                      Setup Instructions (Streamable HTTP /mcp)
                     </h4>
 
-                    {/* Cursor Guide */}
-                    <div style={{ border: `1px solid ${C.outlineVar}33`, borderRadius: 10, padding: 16, background: C.white }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
-                        <span style={{ fontSize: 16 }}>🚀</span>
-                        <strong style={{ fontSize: 13, color: C.onSurf }}>1. Connecting in Cursor</strong>
-                      </div>
-                      <ol style={{ fontSize: 12, color: C.onSurfVar, lineHeight: 1.6, paddingLeft: 20, margin: 0 }}>
-                        <li>Open Cursor Settings {`->`} Features {`->`} MCP.</li>
-                        <li>Click <strong>+ Add New MCP Server</strong>.</li>
-                        <li>Configure:
-                          <ul style={{ paddingLeft: 16, margin: '4px 0' }}>
-                            <li>Name: <code>Mantra Forge</code></li>
-                            <li>Type: <code>SSE</code></li>
-                            <li>URL: <code>{mcpConnectionUrl || "(Generate key above to get URL)"}</code></li>
-                          </ul>
-                        </li>
-                        <li>Click <strong>Save</strong>. The status circle should turn green.</li>
-                      </ol>
-                    </div>
-
-                    {/* Claude Desktop Guide */}
-                    <div style={{ border: `1px solid ${C.outlineVar}33`, borderRadius: 10, padding: 16, background: C.white }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
-                        <span style={{ fontSize: 16 }}>🤖</span>
-                        <strong style={{ fontSize: 13, color: C.onSurf }}>2. Connecting in Claude Desktop</strong>
-                      </div>
-                      <p style={{ fontSize: 12, color: C.onSurfVar, lineHeight: 1.6, margin: '0 0 8px 0' }}>
-                        Add this transport bridge config to your local <code>claude_desktop_config.json</code>:
-                      </p>
-                      <pre style={{
-                        background: '#1a1a1a',
-                        color: '#a9b1d6',
-                        padding: '12px',
-                        borderRadius: 8,
-                        fontFamily: C.mono,
-                        fontSize: 11,
-                        overflowX: 'auto',
-                        margin: 0
-                      }}>
-{`{
-  "mcpServers": {
-    "mantra-forge": {
-      "command": "npx",
-      "args": [
-        "-y",
-        "@modelcontextprotocol/sdk",
-        "stdio",
-        "${mcpConnectionUrl || "SSE_CONNECTION_URL"}"
-      ]
-    }
-  }
-}`}
-                      </pre>
-                    </div>
-
-                    {/* Cline Guide */}
-                    <div style={{ border: `1px solid ${C.outlineVar}33`, borderRadius: 10, padding: 16, background: C.white }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
-                        <span style={{ fontSize: 16 }}>🔌</span>
-                        <strong style={{ fontSize: 13, color: C.onSurf }}>3. Connecting in Cline (VS Code)</strong>
-                      </div>
-                      <ol style={{ fontSize: 12, color: C.onSurfVar, lineHeight: 1.6, paddingLeft: 20, margin: 0 }}>
-                        <li>Open VS Code → Extensions → Cline settings.</li>
-                        <li>Go to <strong>MCP Servers</strong> tab and click <strong>Add MCP Server</strong>.</li>
-                        <li>Select <strong>SSE</strong> as transport type.</li>
-                        <li>Paste the connection URL: <code>{mcpConnectionUrl || "(Generate key above to get URL)"}</code></li>
-                        <li>Click <strong>Save</strong>. Use <code>@mantra</code> in Cline chat to activate.</li>
-                      </ol>
-                    </div>
-
-                    {/* Windsurf Guide */}
-                    <div style={{ border: `1px solid ${C.outlineVar}33`, borderRadius: 10, padding: 16, background: C.white }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
-                        <span style={{ fontSize: 16 }}>🌊</span>
-                        <strong style={{ fontSize: 13, color: C.onSurf }}>4. Connecting in Windsurf (Cascade)</strong>
-                      </div>
-                      <p style={{ fontSize: 12, color: C.onSurfVar, lineHeight: 1.6, margin: '0 0 8px 0' }}>
-                        Add to <code>~/.codeium/windsurf/mcp_config.json</code>:
-                      </p>
-                      <pre style={{
-                        background: '#1a1a1a',
-                        color: '#a9b1d6',
-                        padding: '12px',
-                        borderRadius: 8,
-                        fontFamily: C.mono,
-                        fontSize: 11,
-                        overflowX: 'auto',
-                        margin: 0
-                      }}>
-{`{
-  "mcpServers": {
-    "mantra-forge": {
-      "serverUrl": "${mcpConnectionUrl || 'SSE_CONNECTION_URL'}"
-    }
-  }
-}`}
-                      </pre>
-                    </div>
-
-                    {/* Claude Code Guide */}
-                    <div style={{ border: `1px solid ${C.outlineVar}33`, borderRadius: 10, padding: 16, background: C.white }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
-                        <span style={{ fontSize: 16 }}>⚡</span>
-                        <strong style={{ fontSize: 13, color: C.onSurf }}>5. Connecting in Claude Code (CLI)</strong>
-                      </div>
-                      <p style={{ fontSize: 12, color: C.onSurfVar, lineHeight: 1.6, margin: '0 0 8px 0' }}>
-                        Run in terminal or add to <code>~/.claude/mcp.json</code>:
-                      </p>
-                      <pre style={{
-                        background: '#1a1a1a',
-                        color: '#a9b1d6',
-                        padding: '12px',
-                        borderRadius: 8,
-                        fontFamily: C.mono,
-                        fontSize: 11,
-                        overflowX: 'auto',
-                        margin: 0
-                      }}>
-{`{
-  "mcpServers": {
-    "mantra-forge": {
-      "transport": "sse",
-      "url": "${mcpConnectionUrl || 'SSE_CONNECTION_URL'}"
-    }
-  }
-}`}
-                      </pre>
-                    </div>
+                    {MCP_HARNESSES.map((harness) => {
+                      const cfg = buildAgentHandoffConfig(harness.id, {
+                        baseUrl: API_BASE,
+                        mcpToken,
+                      });
+                      return (
+                        <div key={harness.id} style={{ border: `1px solid ${C.outlineVar}33`, borderRadius: 10, padding: 16, background: C.white }}>
+                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 6 }}>
+                            <strong style={{ fontSize: 13, color: C.onSurf }}>{cfg.name}</strong>
+                            <span style={{ fontSize: 11, fontFamily: C.mono, color: C.outline }}>{cfg.configPath}</span>
+                          </div>
+                          <p style={{ fontSize: 12, color: C.onSurfVar, lineHeight: 1.5, margin: '0 0 8px 0' }}>
+                            {cfg.instructions}
+                          </p>
+                          <pre style={{
+                            background: '#1a1a1a',
+                            color: '#e5e7eb',
+                            padding: '12px',
+                            borderRadius: 8,
+                            fontFamily: C.mono,
+                            fontSize: 11,
+                            overflowX: 'auto',
+                            margin: 0
+                          }}>
+                            {cfg.snippet}
+                          </pre>
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
               )}

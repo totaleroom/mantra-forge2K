@@ -25,6 +25,20 @@ function normalizeFieldKey(name) {
     .toLowerCase();
 }
 
+export function pluralizeCamel(name) {
+  const camel = toCamel(name || 'item');
+  if (/(?:s|x|z|ch|sh)$/i.test(camel)) return `${camel}es`;
+  if (/[^aeiou]y$/i.test(camel)) return `${camel.slice(0, -1)}ies`;
+  return `${camel}s`;
+}
+
+export function pluralizeKebab(name) {
+  const kebab = toSnake(name || 'item').replace(/_/g, '-');
+  if (/(?:s|x|z|ch|sh)$/i.test(kebab)) return `${kebab}es`;
+  if (/[^aeiou]y$/i.test(kebab)) return `${kebab.slice(0, -1)}ies`;
+  return `${kebab}s`;
+}
+
 function inferPrismaType(field) {
   if (!field || typeof field !== 'object') return { prismaType: 'String', optional: true };
   const t = String(field.type || field.kind || 'string').toLowerCase();
@@ -136,6 +150,7 @@ export function buildProjectIR(meta, tags = {}) {
         default: inferred.default,
         isVector: !!inferred.isVector,
         isRelationId: !!inferred.isRelationId,
+        relationTarget: typeof field.relation === 'string' ? field.relation : '',
         description: field.description || '',
         zodHint: field.validationRules || '',
       };
@@ -167,8 +182,93 @@ export function buildProjectIR(meta, tags = {}) {
       description: entity.description || '',
       fields,
       indexes,
+      relations: [],
+      inverseRelations: [],
     };
   });
+
+  // Resolve Prisma @relation edges across models in IR
+  const entityByNorm = new Map(entities.map((e) => [normalizeFieldKey(e.modelName), e]));
+  const pairCounts = new Map();
+  const pendingEdges = [];
+
+  for (const entity of entities) {
+    for (const field of entity.fields) {
+      let targetKey = '';
+      if (field.relationTarget) {
+        targetKey = normalizeFieldKey(field.relationTarget);
+      } else if (field.name.length > 2 && /Id$/.test(field.name)) {
+        targetKey = normalizeFieldKey(field.name.slice(0, -2));
+      }
+      if (!targetKey) continue;
+      const target = entityByNorm.get(targetKey);
+      if (!target || target.modelName === entity.modelName) continue;
+      const pairKey = `${entity.modelName}->${target.modelName}`;
+      pairCounts.set(pairKey, (pairCounts.get(pairKey) || 0) + 1);
+      pendingEdges.push({ entity, field, target, pairKey });
+    }
+  }
+
+  for (const { entity, field, target, pairKey } of pendingEdges) {
+    const usedOnChild = new Set([
+      ...entity.fields.map((f) => f.name),
+      ...entity.relations.map((r) => r.fieldName),
+    ]);
+    let relField = field.name.endsWith('Id') ? field.name.slice(0, -2) : toCamel(target.modelName);
+    if (!relField || usedOnChild.has(relField)) {
+      relField = `${relField || toCamel(target.modelName)}Ref`;
+    }
+    if (usedOnChild.has(relField)) continue;
+
+    if (!entity.indexes.some((idx) => idx.length === 1 && idx[0] === field.name)) {
+      entity.indexes.push([field.name]);
+    }
+
+    const isMultiPair = (pairCounts.get(pairKey) || 0) > 1;
+    const baseInverse = pluralizeCamel(entity.modelName);
+    const usedOnTarget = new Set([
+      ...target.fields.map((f) => f.name),
+      ...target.relations.map((r) => r.fieldName),
+      ...target.inverseRelations.map((r) => r.fieldName),
+    ]);
+
+    let inverseField = baseInverse;
+    let relationName = '';
+    if (isMultiPair || usedOnTarget.has(inverseField)) {
+      relationName = `${entity.modelName}_${field.name}_to_${target.modelName}`;
+      inverseField = `${relField}${toPascal(baseInverse)}`;
+      if (usedOnTarget.has(inverseField)) {
+        inverseField = `${baseInverse}_${field.name}`;
+      }
+    }
+
+    entity.relations.push({
+      fieldName: relField,
+      targetModel: target.modelName,
+      fkField: field.name,
+      optional: !!field.optional,
+      relationName,
+      inverseField,
+    });
+    target.inverseRelations.push({
+      fieldName: inverseField,
+      sourceModel: entity.modelName,
+      relationName,
+    });
+  }
+
+  const endpoints = entities.map((entity) => ({
+    entity: entity.modelName,
+    basePath: `/api/${pluralizeKebab(entity.modelName)}`,
+    methods: ['GET', 'POST', 'PATCH', 'DELETE'],
+    tenancyKey: /^user$/i.test(entity.name) ? 'id' : tenancy === 'workspace' ? 'workspaceId' : 'userId',
+  }));
+
+  const views = entities.map((entity) => ({
+    name: `${entity.modelName}List`,
+    route: `/${pluralizeKebab(entity.modelName)}`,
+    entity: entity.modelName,
+  }));
 
   return {
     version: 1,
@@ -177,6 +277,8 @@ export function buildProjectIR(meta, tags = {}) {
     tenancy,
     usePgVector,
     entities,
+    endpoints,
+    views,
   };
 }
 
@@ -208,7 +310,20 @@ export function emitPrismaSchema(ir) {
       else if (field.prismaAttr) attr = ` ${field.prismaAttr}`;
       lines.push(`  ${field.name}  ${field.prismaType}${opt}${attr}`);
     }
+    for (const rel of entity.relations || []) {
+      const opt = rel.optional ? '?' : '';
+      const relPrefix = rel.relationName ? `"${rel.relationName}", ` : '';
+      lines.push(`  ${rel.fieldName}  ${rel.targetModel}${opt}  @relation(${relPrefix}fields: [${rel.fkField}], references: [id], onDelete: Cascade)`);
+    }
+    for (const inv of entity.inverseRelations || []) {
+      const relAttr = inv.relationName ? `  @relation("${inv.relationName}")` : '';
+      lines.push(`  ${inv.fieldName}  ${inv.sourceModel}[]${relAttr}`);
+    }
+    const seenIdx = new Set();
     for (const idx of entity.indexes || []) {
+      const key = idx.join(',');
+      if (seenIdx.has(key)) continue;
+      seenIdx.add(key);
       lines.push(`  @@index([${idx.join(', ')}])`);
     }
     lines.push('}');
@@ -263,6 +378,15 @@ export function emitSchemaMarkdown(ir) {
     for (const field of entity.fields) {
       const typeLabel = field.isVector && ir.usePgVector ? 'vector' : field.prismaType.replace(/\?$/, '');
       lines.push(`| \`${field.name}\` | \`${typeLabel}\` | ${field.description || '—'} |`);
+    }
+    if ((entity.relations?.length || 0) > 0 || (entity.inverseRelations?.length || 0) > 0) {
+      lines.push('', '### Relations', '');
+      for (const rel of entity.relations || []) {
+        lines.push(`- \`${rel.fieldName}\` -> \`${rel.targetModel}\` (via \`${rel.fkField}\`)`);
+      }
+      for (const inv of entity.inverseRelations || []) {
+        lines.push(`- \`${inv.fieldName}\` <- \`${inv.sourceModel}[]\``);
+      }
     }
     lines.push('');
   }

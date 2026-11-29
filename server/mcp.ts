@@ -8,7 +8,11 @@ import {
   ListPromptsRequestSchema,
   GetPromptRequestSchema,
 } from '@modelcontextprotocol/sdk/types.js';
-import { callAI, FORGE_META_SYS, FORGE_PERSONA, buildMetaPrompt, buildFilePrompt, getFiles } from '../src/lib/forgeEngine.js';
+import { FORGE_META_SYS, FORGE_PERSONA, buildMetaPrompt, buildFilePrompt, getFiles } from '../src/lib/forgeEngine.js';
+import { buildProjectIR } from '../src/lib/projectIR.js';
+import { buildScaffoldBatch, isScaffoldFile } from '../src/lib/scaffoldEngine.js';
+import { callServerLLM } from './lib/serverLlm.js';
+import { generateBlueprint } from './lib/agentic/blueprintEngine.js';
 import { loadDevFlags } from "./routes/admin.js";
 import { FMAP } from '../src/data/configConstants.js';
 import { compressContext } from '../src/lib/rtk.js';
@@ -16,12 +20,16 @@ import { parseSchema } from '../src/lib/schema-reflector.js';
 import { validatePack, getValidationSummary } from '../src/lib/validator.js';
 import { TELEMETRY_TEMPLATE } from './lib/telemetry-template.js';
 import { getLearningRulesForFiles } from './lib/learning.js';
-import { getActivePackForSession, getActivePackForUser, getUserIdForSession } from './lib/activePackStore.js';
+import {
+  getActivePackForSession,
+  getActivePackForUser,
+  getUserIdForSession,
+  saveActivePackForUser,
+} from './lib/activePackStore.js';
 import { withSlot, ConcurrencyLimitError } from './lib/concurrency/semaphore.js';
 import { assertHealthReportReadable, resolveHealthReportPath } from './lib/mcpPathJail.js';
 import dotenv from 'dotenv';
 import fs from 'fs';
-import path from 'path';
 
 dotenv.config({ quiet: true });
 
@@ -39,7 +47,7 @@ export function createMcpServer(options?: { userId?: string }): Server {
     {
       capabilities: {
         tools: {},
-        resources: { subscribe: true },
+        resources: { listChanged: true },
         prompts: {},
       },
     }
@@ -56,7 +64,9 @@ export function createMcpServer(options?: { userId?: string }): Server {
     generate_mantra_pack: true,
     compress_context: true,
     read_telemetry_health: true,
-    reflect_schema: true
+    reflect_schema: true,
+    inspect_active_pack: true,
+    plan_agentic_blueprint: true,
   };
   try {
     const flags = loadDevFlags();
@@ -126,7 +136,27 @@ export function createMcpServer(options?: { userId?: string }): Server {
         },
         required: ["schemaContent"]
       }
-    }
+    },
+    {
+      name: "inspect_active_pack",
+      description: "Inspects the user's currently loaded Mantra Forge context pack, including file manifest, byte sizes, and Project IR entities.",
+      inputSchema: {
+        type: "object",
+        properties: {},
+      },
+    },
+    {
+      name: "plan_agentic_blueprint",
+      description: "Generates a structured multi-entity application blueprint (entities, REST endpoints, UI components, and CPM tasks) from a raw project idea.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          idea: { type: "string", description: "The raw project idea/description" },
+          archetype: { type: "string", description: "Optional archetype hint (e.g. SaaS, FinTech, E-Commerce, AI/RAG)" },
+        },
+        required: ["idea"],
+      },
+    },
   ];
 
   const filteredTools = allTools.filter(t => allowedTools[t.name] !== false);
@@ -141,7 +171,9 @@ server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
     generate_mantra_pack: true,
     compress_context: true,
     read_telemetry_health: true,
-    reflect_schema: true
+    reflect_schema: true,
+    inspect_active_pack: true,
+    plan_agentic_blueprint: true,
   };
   try {
     const flags = loadDevFlags();
@@ -198,6 +230,54 @@ server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
       };
     }
 
+    if (name === "inspect_active_pack") {
+      const pack = resolvePack(extra);
+      if (!pack || !pack.files) {
+        return {
+          content: [{
+            type: "text",
+            text: JSON.stringify({ loaded: false, message: "No active Mantra Forge context pack loaded." }, null, 2),
+          }],
+        };
+      }
+      const files = Object.entries(pack.files).map(([key, content]) => ({
+        key,
+        path: FMAP[key]?.fn || key,
+        bytes: typeof content === "string" ? content.length : 0,
+      }));
+      return {
+        content: [{
+          type: "text",
+          text: JSON.stringify({
+            loaded: true,
+            projectName: pack.projectName || pack.meta?.projectName || "Project",
+            branch: pack.activeBranch || "main",
+            fileCount: files.length,
+            hasProjectIR: Boolean(pack.meta?.projectIR),
+            entities: pack.meta?.projectIR?.entities?.map((e: any) => e.modelName) || pack.meta?.entities || [],
+            files,
+          }, null, 2),
+        }],
+      };
+    }
+
+    if (name === "plan_agentic_blueprint") {
+      const { idea, archetype } = (args || {}) as { idea: string; archetype?: string };
+      const promptText = archetype ? `${String(idea || "").trim()} (${archetype})` : String(idea || "");
+      const targetFramework =
+        archetype === "fastapi-react" || archetype === "node-react" ? archetype : undefined;
+      const blueprint = await generateBlueprint(
+        promptText,
+        targetFramework ? { targetFramework } : {},
+      );
+      return {
+        content: [{
+          type: "text",
+          text: JSON.stringify(blueprint, null, 2),
+        }],
+      };
+    }
+
     if (name === "generate_mantra_pack") {
       // Per-user concurrency cap (max 1 concurrent MCP generation per user) so
       // one Team user can't monopolize the sequential loop and many users can't
@@ -218,17 +298,15 @@ server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
         apiKey: resolvedApiKey
       };
 
-      // Build Meta prompt and fetch project JSON essence
       const metaPrompt = buildMetaPrompt(idea, mode, tags);
-      const rawMeta = await callAI({
+      const rawMeta = await callServerLLM({
         ...cs,
         systemPrompt: FORGE_META_SYS,
         userPrompt: metaPrompt,
         maxTokens: 2000,
-        customBase: undefined
       });
 
-      let meta = {
+      let meta: any = {
         projectName: "MantraProject",
         oneLiner: "",
         appType: "SaaS",
@@ -251,9 +329,21 @@ server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
         console.error("Error parsing meta JSON:", e);
       }
 
+      meta.projectIR = buildProjectIR(meta, tags);
+
       const activeFiles = getFiles(mode, tags);
       const generated: Record<string, string> = {};
-      const logs: string[] = [`Project parsed: ${meta.projectName}`];
+      const logs: string[] = [
+        `Project parsed: ${meta.projectName}`,
+        `Project IR: ${meta.projectIR.entities.length} entities, tenancy=${meta.projectIR.tenancy}`,
+      ];
+
+      // Build deterministic scaffold files first (no LLM cost, instant IR alignment)
+      const scaffoldKeys = activeFiles.map((f) => f.key).filter((k) => isScaffoldFile(k));
+      Object.assign(generated, buildScaffoldBatch(scaffoldKeys, meta, tags, idea));
+      if (Object.keys(generated).length > 0) {
+        logs.push(`Scaffolded ${Object.keys(generated).length} deterministic files`);
+      }
 
       const memoryState = {
         projectName: meta.projectName,
@@ -271,25 +361,25 @@ server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
         learningWorkspaceId,
       );
 
-      // Sequential generation loop
+      // Sequential generation loop for remaining non-scaffold files
       for (const file of activeFiles) {
+        if (generated[file.key]) continue;
         logs.push(`Generating ${file.fn}...`);
 
         const learningRules = learningRulesByFile[file.key] || "";
         const userPrompt = buildFilePrompt(file.key, meta, idea, tags, memoryState) + learningRules;
 
-        const content = await callAI({
+        const content = await callServerLLM({
           ...cs,
           systemPrompt: FORGE_PERSONA,
           userPrompt,
           maxTokens: file.maxT || 2000,
-          customBase: undefined
         });
 
         generated[file.key] = content;
         logs.push(`✓ Generated ${file.fn}`);
 
-        if (['ai_context', 'schema_ts', 'api_ts'].includes(file.key)) {
+        if (['agent_index', 'schema_md', 'api_conventions'].includes(file.key)) {
           try {
             const extractPrompt = `You are a precise JSON extractor. Read this file content and extract only the primary physical specifications as a compact JSON object.
 File type: ${file.key.toUpperCase()}
@@ -297,17 +387,16 @@ Content:
 ${content}
 
 Return ONLY a raw JSON object with keys:
-- For AI_CONTEXT: {"primaryEntities": ["name1", "name2"], "keyFlows": ["flow1", "flow2"]}
-- For SCHEMA_TS: {"dbTables": [{"name": "table1", "fields": ["f1", "f2"]}]}
-- For API_TS: {"apiRoutes": [{"path": "/api/x", "method": "POST"}]}
+- For AGENT_INDEX: {"primaryEntities": ["name1", "name2"], "keyFlows": ["flow1", "flow2"]}
+- For SCHEMA_MD: {"dbTables": [{"name": "table1", "fields": ["f1", "f2"]}]}
+- For API_CONVENTIONS: {"apiRoutes": [{"path": "/api/x", "method": "POST"}]}
 No markdown fences, no formatting.`;
 
-            const jsonStr = await callAI({
+            const jsonStr = await callServerLLM({
               ...cs,
               systemPrompt: "You are a raw JSON parser. Return ONLY clean JSON without markdown.",
               userPrompt: extractPrompt,
               maxTokens: 1000,
-              customBase: undefined
             });
             const cleanJson = jsonStr.replace(/```json|```/g, '').trim();
             const extracted = JSON.parse(cleanJson);
@@ -323,8 +412,17 @@ No markdown fences, no formatting.`;
       logs.push(`✓ Injected SAT telemetry hook into .agent/telemetry.ts`);
 
       logs.push("Validating generated files...");
-      const validationResults = validatePack(generated);
+      const validationResults = validatePack(generated, meta);
       const validationSummary = getValidationSummary(validationResults);
+
+      if (userId !== "mcp:local") {
+        saveActivePackForUser(userId, {
+          projectName: meta.projectName,
+          idea,
+          meta: { ...meta, tags },
+          files: generated,
+        });
+      }
 
       return {
         content: [{
@@ -373,6 +471,7 @@ server.setRequestHandler(ListResourcesRequestSchema, async (_request, extra) => 
     
     let mimeType = "text/markdown";
     if (filename.endsWith(".json")) mimeType = "application/json";
+    else if (filename.endsWith(".yaml") || filename.endsWith(".yml")) mimeType = "application/yaml";
     else if (filename.endsWith(".ts") || filename.endsWith(".js")) mimeType = "text/typescript";
     else if (filename.endsWith(".html")) mimeType = "text/html";
 
@@ -404,6 +503,7 @@ server.setRequestHandler(ReadResourceRequestSchema, async (request, extra) => {
   const filename = FMAP[key]?.fn || key;
   let mimeType = "text/markdown";
   if (filename.endsWith(".json")) mimeType = "application/json";
+  else if (filename.endsWith(".yaml") || filename.endsWith(".yml")) mimeType = "application/yaml";
   else if (filename.endsWith(".ts") || filename.endsWith(".js")) mimeType = "text/typescript";
   else if (filename.endsWith(".html")) mimeType = "text/html";
 
@@ -447,7 +547,7 @@ server.setRequestHandler(GetPromptRequestSchema, async (request, extra) => {
           role: "user",
           content: {
             type: "text",
-            text: "Hi! It looks like you haven't generated a context pack in Mantra Forge yet. Please go to http://localhost:5173, select your stack, generate your files, and connect me again!"
+            text: "Hi! It looks like you haven't generated a context pack in Mantra Forge Studio yet. Select your stack, generate your files, and reconnect to load the workspace resources."
           }
         }
       ]

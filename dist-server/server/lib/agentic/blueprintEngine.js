@@ -131,6 +131,216 @@ function extractEntities(prompt, appName) {
             },
         ];
     }
+    // Multi-Tenant B2B SaaS / Invoice Domain
+    const isSaaSDomain = lower.includes("saas") ||
+        lower.includes("invoice") ||
+        lower.includes("billing") ||
+        lower.includes("subscription") ||
+        lower.includes("tenant") ||
+        lower.includes("reimbursement");
+    if (isSaaSDomain) {
+        return [
+            {
+                name: "Organization",
+                plural: "organizations",
+                fields: [
+                    { name: "id", type: "string", required: true, unique: true },
+                    { name: "name", type: "string", required: true },
+                    { name: "plan", type: "string", required: true, defaultVal: "team" },
+                    { name: "mrrCents", type: "number", required: true, defaultVal: 4900 },
+                    { name: "createdAt", type: "datetime", required: true },
+                ],
+            },
+            {
+                name: "Invoice",
+                plural: "invoices",
+                fields: [
+                    { name: "id", type: "string", required: true, unique: true },
+                    { name: "organizationId", type: "string", required: true },
+                    { name: "invoiceNumber", type: "string", required: true },
+                    { name: "customerName", type: "string", required: true },
+                    { name: "amountCents", type: "number", required: true, defaultVal: 0 },
+                    { name: "status", type: "string", required: true, defaultVal: "pending" },
+                    { name: "dueDate", type: "datetime", required: true },
+                ],
+            },
+            {
+                name: "LineItem",
+                plural: "lineitems",
+                fields: [
+                    { name: "id", type: "string", required: true, unique: true },
+                    { name: "invoiceId", type: "string", required: true },
+                    { name: "description", type: "string", required: true },
+                    { name: "quantity", type: "number", required: true, defaultVal: 1 },
+                    { name: "unitPriceCents", type: "number", required: true, defaultVal: 0 },
+                ],
+            },
+            {
+                name: "AuditLog",
+                plural: "auditlogs",
+                fields: [
+                    { name: "id", type: "string", required: true, unique: true },
+                    { name: "actor", type: "string", required: true },
+                    { name: "action", type: "string", required: true },
+                    { name: "createdAt", type: "datetime", required: true },
+                ],
+            },
+        ];
+    }
+    // FinTech / Trading / Portfolio Domain
+    const isFinTechDomain = lower.includes("fintech") ||
+        lower.includes("trading") ||
+        lower.includes("portfolio") ||
+        lower.includes("crypto") ||
+        lower.includes("kripto") ||
+        lower.includes("saham") ||
+        lower.includes("stock");
+    if (isFinTechDomain) {
+        return [
+            {
+                name: "Portfolio",
+                plural: "portfolios",
+                fields: [
+                    { name: "id", type: "string", required: true, unique: true },
+                    { name: "name", type: "string", required: true },
+                    { name: "equityUsd", type: "number", required: true, defaultVal: 25000 },
+                    { name: "maxDrawdownPct", type: "number", required: true, defaultVal: 4 },
+                ],
+            },
+            {
+                name: "Position",
+                plural: "positions",
+                fields: [
+                    { name: "id", type: "string", required: true, unique: true },
+                    { name: "portfolioId", type: "string", required: true },
+                    { name: "symbol", type: "string", required: true },
+                    { name: "side", type: "string", required: true, defaultVal: "LONG" },
+                    { name: "sizeUsd", type: "number", required: true, defaultVal: 1000 },
+                    { name: "unrealizedPnl", type: "number", required: true, defaultVal: 0 },
+                ],
+            },
+            {
+                name: "TradeOrder",
+                plural: "tradeorders",
+                fields: [
+                    { name: "id", type: "string", required: true, unique: true },
+                    { name: "symbol", type: "string", required: true },
+                    { name: "orderType", type: "string", required: true, defaultVal: "LIMIT" },
+                    { name: "status", type: "string", required: true, defaultVal: "filled" },
+                ],
+            },
+            {
+                name: "PriceAlert",
+                plural: "pricealerts",
+                fields: [
+                    { name: "id", type: "string", required: true, unique: true },
+                    { name: "symbol", type: "string", required: true },
+                    { name: "targetPrice", type: "number", required: true },
+                    { name: "triggered", type: "boolean", required: true, defaultVal: false },
+                ],
+            },
+        ];
+    }
+    // AI Agent / Copilot / RAG Domain
+    const isAIDomain = lower.includes("rag") ||
+        lower.includes("copilot") ||
+        lower.includes("chatbot") ||
+        lower.includes("knowledge") ||
+        lower.includes("ai agent") ||
+        lower.includes("llm");
+    if (isAIDomain) {
+        return [
+            {
+                name: "KnowledgeBase",
+                plural: "knowledgebases",
+                fields: [
+                    { name: "id", type: "string", required: true, unique: true },
+                    { name: "name", type: "string", required: true },
+                    { name: "documentCount", type: "number", required: true, defaultVal: 0 },
+                ],
+            },
+            {
+                name: "DocumentChunk",
+                plural: "documentchunks",
+                fields: [
+                    { name: "id", type: "string", required: true, unique: true },
+                    { name: "knowledgeBaseId", type: "string", required: true },
+                    { name: "sourceTitle", type: "string", required: true },
+                    { name: "tokenCount", type: "number", required: true, defaultVal: 256 },
+                ],
+            },
+            {
+                name: "ChatSession",
+                plural: "chatsessions",
+                fields: [
+                    { name: "id", type: "string", required: true, unique: true },
+                    { name: "title", type: "string", required: true },
+                    { name: "model", type: "string", required: true, defaultVal: "gpt-4o-mini" },
+                    { name: "createdAt", type: "datetime", required: true },
+                ],
+            },
+            {
+                name: "AgentToolRun",
+                plural: "agenttoolruns",
+                fields: [
+                    { name: "id", type: "string", required: true, unique: true },
+                    { name: "sessionId", type: "string", required: true },
+                    { name: "toolName", type: "string", required: true },
+                    { name: "status", type: "string", required: true, defaultVal: "completed" },
+                ],
+            },
+        ];
+    }
+    // E-Commerce / Store Domain
+    const isEcommerceDomain = lower.includes("ecommerce") ||
+        lower.includes("e-commerce") ||
+        lower.includes("toko") ||
+        lower.includes("checkout") ||
+        lower.includes("cart") ||
+        lower.includes("store");
+    if (isEcommerceDomain) {
+        return [
+            {
+                name: "Product",
+                plural: "products",
+                fields: [
+                    { name: "id", type: "string", required: true, unique: true },
+                    { name: "name", type: "string", required: true },
+                    { name: "priceCents", type: "number", required: true, defaultVal: 19900 },
+                    { name: "stock", type: "number", required: true, defaultVal: 15 },
+                ],
+            },
+            {
+                name: "CartItem",
+                plural: "cartitems",
+                fields: [
+                    { name: "id", type: "string", required: true, unique: true },
+                    { name: "productId", type: "string", required: true },
+                    { name: "quantity", type: "number", required: true, defaultVal: 1 },
+                ],
+            },
+            {
+                name: "Order",
+                plural: "orders",
+                fields: [
+                    { name: "id", type: "string", required: true, unique: true },
+                    { name: "customerEmail", type: "string", required: true },
+                    { name: "totalCents", type: "number", required: true, defaultVal: 0 },
+                    { name: "status", type: "string", required: true, defaultVal: "paid" },
+                ],
+            },
+            {
+                name: "Shipment",
+                plural: "shipments",
+                fields: [
+                    { name: "id", type: "string", required: true, unique: true },
+                    { name: "orderId", type: "string", required: true },
+                    { name: "courier", type: "string", required: true, defaultVal: "JNE Express" },
+                    { name: "trackingNumber", type: "string", required: true },
+                ],
+            },
+        ];
+    }
     // Common domain entities
     const domainPatterns = [
         {
@@ -269,6 +479,18 @@ function buildEndpoints(entities, prompt = "") {
             authRequired: false,
         });
     }
+    else if (entities.some((e) => e.name === "Invoice")) {
+        endpoints.push({ method: "GET", path: "/api/analytics/mrr", description: "Compute MRR and invoice collection metrics", authRequired: false }, { method: "POST", path: "/api/invoices/:id/send", description: "Dispatch invoice payment link and audit log", authRequired: false });
+    }
+    else if (entities.some((e) => e.name === "Portfolio")) {
+        endpoints.push({ method: "GET", path: "/api/portfolio/risk", description: "Evaluate drawdown and exposure limits", authRequired: false }, { method: "POST", path: "/api/orders/simulate", description: "Simulate order fill and PnL impact", authRequired: false });
+    }
+    else if (entities.some((e) => e.name === "ChatSession")) {
+        endpoints.push({ method: "POST", path: "/api/kb/search", description: "Run semantic chunk retrieval across knowledge bases", authRequired: false }, { method: "POST", path: "/api/chat/stream", description: "Stream assistant completion with tool citations", authRequired: false });
+    }
+    else if (entities.some((e) => e.name === "Order" && entities.some((x) => x.name === "Shipment"))) {
+        endpoints.push({ method: "POST", path: "/api/shipping/quote", description: "Calculate shipping rates by destination", authRequired: false }, { method: "POST", path: "/api/checkout", description: "Create paid order and shipment record", authRequired: false });
+    }
     for (const entity of entities) {
         endpoints.push({
             method: "GET",
@@ -397,6 +619,46 @@ function buildFloorplan(appName, framework, endpoints) {
     ];
     return { nodes, edges, metadata: { generatedBy: "blueprintEngine", version: "2.0" } };
 }
+function buildUiComponents(entities) {
+    if (entities.some((e) => e.name === "Task" && e.fields.some((f) => f.name === "wbsCode"))) {
+        return [
+            { name: "GanttTimeline", role: "Interactive WBS Gantt bars and critical path highlight", props: ["tasks", "onToggleStatus"] },
+            { name: "VelocityChart", role: "P50/P85 team velocity summary cards", props: ["members"] },
+            { name: "AlertFeed", role: "Float erosion email & webhook alert log", props: ["alerts", "onSimulate"] },
+        ];
+    }
+    if (entities.some((e) => e.name === "Invoice")) {
+        return [
+            { name: "MrrKpiStrip", role: "MRR, paid rate, and overdue invoice metrics", props: ["invoices", "organizations"] },
+            { name: "InvoiceTable", role: "Filterable multi-tenant invoice ledger", props: ["invoices", "onSendInvoice"] },
+            { name: "AuditTrailDrawer", role: "Workspace billing audit trail", props: ["auditlogs"] },
+        ];
+    }
+    if (entities.some((e) => e.name === "Portfolio")) {
+        return [
+            { name: "EquityRiskBanner", role: "Net equity and drawdown guardrail indicator", props: ["portfolios"] },
+            { name: "PositionsTable", role: "Live open positions and unrealized PnL", props: ["positions"] },
+            { name: "OrderTicket", role: "Simulated order execution form", props: ["onSubmitOrder"] },
+        ];
+    }
+    if (entities.some((e) => e.name === "ChatSession")) {
+        return [
+            { name: "KnowledgeExplorer", role: "Indexed document chunks and token stats", props: ["documentchunks"] },
+            { name: "ChatStreamPanel", role: "Interactive AI conversation with tool call trace", props: ["chatsessions", "agenttoolruns"] },
+        ];
+    }
+    if (entities.some((e) => e.name === "Product")) {
+        return [
+            { name: "CatalogGrid", role: "Product cards with stock and price", props: ["products", "onAddToCart"] },
+            { name: "CheckoutSummary", role: "Cart items, shipping quote, and order placement", props: ["cartitems", "orders"] },
+        ];
+    }
+    return entities.map((e) => ({
+        name: `${e.name}Manager`,
+        role: `CRUD table and creation form for ${e.plural}`,
+        props: [e.plural],
+    }));
+}
 /**
  * Analyze user app prompt and generate structured architecture blueprint
  */
@@ -411,6 +673,7 @@ export async function generateBlueprint(prompt, options = {}) {
     const entities = extractEntities(p, appName);
     const endpoints = buildEndpoints(entities, p);
     const floorplan = buildFloorplan(appName, framework, endpoints);
+    const uiComponents = buildUiComponents(entities);
     const envVars = [
         {
             key: "PORT",
@@ -446,6 +709,7 @@ export async function generateBlueprint(prompt, options = {}) {
         entities,
         endpoints,
         envVars,
+        uiComponents,
     };
     const id = `bp_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
     return {

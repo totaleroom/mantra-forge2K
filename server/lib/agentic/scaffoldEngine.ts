@@ -18,6 +18,7 @@ export interface ScaffoldResult {
   workspaceId: string;
   workspacePath: string;
   files: string[];
+  fileContents: Record<string, string>;
   fileCount: number;
   manifest: ScaffoldManifestItem[];
 }
@@ -366,19 +367,19 @@ function serveDashboard(res) {
       </section>
     </div>
     \` : \`
-    <!-- Standard Fullstack Explorer for other domains -->
+    <!-- Standard / Domain Fullstack Explorer -->
     <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
       <div class="bg-slate-900 border border-slate-800 p-4 rounded-xl">
-        <span class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Framework</span>
-        <p class="text-lg font-semibold text-indigo-400 mt-1">${contract.framework}</p>
+        <span class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Domain Stack</span>
+        <p class="text-lg font-semibold text-indigo-400 mt-1">${contract.framework} • ${contract.uiComponents?.[0]?.name || 'Explorer'}</p>
       </div>
       <div class="bg-slate-900 border border-slate-800 p-4 rounded-xl">
         <span class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Port</span>
         <p class="text-lg font-semibold text-emerald-400 mt-1">\${PORT}</p>
       </div>
       <div class="bg-slate-900 border border-slate-800 p-4 rounded-xl">
-        <span class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Entities</span>
-        <p class="text-lg font-semibold text-amber-400 mt-1">${contract.entities.map(e => e.name).join(", ")}</p>
+        <span class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Entities (${contract.entities.length})</span>
+        <p class="text-sm font-semibold text-amber-400 mt-1 truncate">${contract.entities.map(e => e.name).join(", ")}</p>
       </div>
     </div>
 
@@ -465,28 +466,27 @@ function serveDashboard(res) {
           pending: "bg-slate-800 text-slate-400 border-slate-700"
         };
 
-        row.innerHTML = \`
-          <div class="flex flex-col sm:flex-row sm:items-center justify-between text-xs gap-1">
-            <div class="flex items-center gap-2">
-              <span class="font-mono font-bold text-indigo-400 px-1.5 py-0.5 rounded bg-indigo-500/10">\${t.wbsCode}</span>
-              <span class="font-medium text-slate-200">\${t.title}</span>
-              <span class="text-slate-500 text-[11px]">(\${t.assigneeId || 'Unassigned'})</span>
-            </div>
-            <div class="flex items-center gap-2 font-mono text-[11px]">
-              <span class="text-slate-400">Pred: \${t.predecessors}</span>
-              <span class="\${isCrit ? 'text-rose-400 font-bold' : 'text-slate-500'}">Float: \${t.totalFloat}d</span>
-              <button onclick="toggleStatus('\${t.id}', '\${t.status}')" class="px-2 py-0.5 rounded border text-[10px] uppercase font-bold cursor-pointer transition \${statusColors[t.status] || statusColors.pending}">
-                \${t.status}
-              </button>
-            </div>
-          </div>
-          <!-- Visual Gantt Bar Track -->
-          <div class="w-full bg-slate-900 rounded-md h-6 relative overflow-hidden flex items-center">
-            <div style="margin-left: \${startPct}%; width: \${widthPct}%;" class="h-full rounded border flex items-center px-2 text-[10px] font-mono font-semibold truncate transition-all duration-300 \${barStyle}">
-              \${t.durationDays}d · \${isCrit ? 'CRITICAL' : '+Float'}
-            </div>
-          </div>
-        \`;
+        row.innerHTML = [
+          '<div class="flex flex-col sm:flex-row sm:items-center justify-between text-xs gap-1">',
+            '<div class="flex items-center gap-2">',
+              '<span class="font-mono font-bold text-indigo-400 px-1.5 py-0.5 rounded bg-indigo-500/10">' + (t.wbsCode || '') + '</span>',
+              '<span class="font-medium text-slate-200">' + (t.title || '') + '</span>',
+              '<span class="text-slate-500 text-[11px]">(' + (t.assigneeId || 'Unassigned') + ')</span>',
+            '</div>',
+            '<div class="flex items-center gap-2 font-mono text-[11px]">',
+              '<span class="text-slate-400">Pred: ' + (t.predecessors || 'None') + '</span>',
+              '<span class="' + (isCrit ? 'text-rose-400 font-bold' : 'text-slate-500') + '">Float: ' + (t.totalFloat || 0) + 'd</span>',
+              '<button onclick="toggleStatus(\\'' + t.id + '\\', \\'' + t.status + '\\')" class="px-2 py-0.5 rounded border text-[10px] uppercase font-bold cursor-pointer transition ' + (statusColors[t.status] || statusColors.pending) + '">',
+                t.status,
+              '</button>',
+            '</div>',
+          '</div>',
+          '<div class="w-full bg-slate-900 rounded-md h-6 relative overflow-hidden flex items-center">',
+            '<div style="margin-left: ' + startPct + '%; width: ' + widthPct + '%;" class="h-full rounded border flex items-center px-2 text-[10px] font-mono font-semibold truncate transition-all duration-300 ' + barStyle + '">',
+              (t.durationDays || 1) + 'd · ' + (isCrit ? 'CRITICAL' : '+Float'),
+            '</div>',
+          '</div>'
+        ].join('');
         container.appendChild(row);
       });
     }
@@ -497,16 +497,16 @@ function serveDashboard(res) {
       members.forEach(function(m) {
         const div = document.createElement("div");
         div.className = "flex items-center justify-between p-2.5 rounded-lg bg-slate-950 border border-slate-800 text-xs";
-        div.innerHTML = \`
-          <div>
-            <div class="font-semibold text-slate-200">\${m.name}</div>
-            <div class="text-[11px] text-slate-500">\${m.role} · \${m.capacityHours}h/wk</div>
-          </div>
-          <div class="text-right font-mono">
-            <div class="text-emerald-400 font-bold">P50: \${m.p50Velocity} pts</div>
-            <div class="text-slate-500 text-[10px]">P85: \${m.p85Velocity} pts</div>
-          </div>
-        \`;
+        div.innerHTML = [
+          '<div>',
+            '<div class="font-semibold text-slate-200">' + (m.name || '') + '</div>',
+            '<div class="text-[11px] text-slate-500">' + (m.role || '') + ' · ' + (m.capacityHours || 0) + 'h/wk</div>',
+          '</div>',
+          '<div class="text-right font-mono">',
+            '<div class="text-emerald-400 font-bold">P50: ' + (m.p50Velocity || 0) + ' pts</div>',
+            '<div class="text-slate-500 text-[10px]">P85: ' + (m.p85Velocity || 0) + ' pts</div>',
+          '</div>'
+        ].join('');
         container.appendChild(div);
       });
     }
@@ -521,13 +521,13 @@ function serveDashboard(res) {
       alerts.forEach(function(a) {
         const div = document.createElement("div");
         div.className = "p-2.5 rounded-lg bg-slate-950 border border-rose-900/40 text-xs space-y-1";
-        div.innerHTML = \`
-          <div class="flex items-center justify-between">
-            <span class="px-1.5 py-0.2 rounded font-mono text-[10px] uppercase font-bold bg-rose-500/20 text-rose-300 border border-rose-500/30">\${a.severity}</span>
-            <span class="text-[10px] text-slate-500 font-mono">\${new Date(a.sentAt).toLocaleTimeString()}</span>
-          </div>
-          <p class="text-slate-300 text-[11px]">\${a.message}</p>
-        \`;
+        div.innerHTML = [
+          '<div class="flex items-center justify-between">',
+            '<span class="px-1.5 py-0.5 rounded font-mono text-[10px] uppercase font-bold bg-rose-500/20 text-rose-300 border border-rose-500/30">' + (a.severity || 'info') + '</span>',
+            '<span class="text-[10px] text-slate-500 font-mono">' + new Date(a.sentAt || Date.now()).toLocaleTimeString() + '</span>',
+          '</div>',
+          '<p class="text-slate-300 text-[11px]">' + (a.message || '') + '</p>'
+        ].join('');
         container.appendChild(div);
       });
     }
@@ -685,19 +685,66 @@ const server = http.createServer(async (req, res) => {
   if (isCPM) {
     if (pathname === "/api/cpm/calculate" && method === "POST") {
       const tasks = db.tasks || [];
+      const byWbs = new Map();
       tasks.forEach(t => {
-        if (t.wbsCode === "1.1" || t.wbsCode === "1.3" || t.wbsCode === "1.4") {
-          t.totalFloat = 0;
-          t.isCritical = true;
-        } else {
-          t.totalFloat = t.wbsCode === "1.2" ? 1 : 3;
-          t.isCritical = false;
-        }
+        if (t.wbsCode) byWbs.set(String(t.wbsCode), t);
+        t.earlyStart = 0;
+        t.earlyFinish = Number(t.durationDays) || 1;
       });
+
+      const parsePreds = (raw) => {
+        if (!raw || String(raw).toLowerCase() === "none") return [];
+        const matches = String(raw).match(/\\d+(?:\\.\\d+)*/g);
+        return matches || [];
+      };
+
+      // Forward pass
+      for (let iter = 0; iter < tasks.length; iter++) {
+        tasks.forEach(t => {
+          const preds = parsePreds(t.predecessors);
+          let maxFinish = 0;
+          preds.forEach(code => {
+            const predTask = byWbs.get(code);
+            if (predTask && predTask.earlyFinish > maxFinish) {
+              maxFinish = predTask.earlyFinish;
+            }
+          });
+          t.earlyStart = maxFinish;
+          t.earlyFinish = maxFinish + (Number(t.durationDays) || 1);
+        });
+      }
+
+      const projectDurationDays = tasks.reduce((mx, t) => Math.max(mx, t.earlyFinish || 0), 1);
+
+      // Backward pass
+      tasks.forEach(t => {
+        t.lateFinish = projectDurationDays;
+        t.lateStart = projectDurationDays - (Number(t.durationDays) || 1);
+      });
+      for (let iter = 0; iter < tasks.length; iter++) {
+        tasks.forEach(t => {
+          const preds = parsePreds(t.predecessors);
+          preds.forEach(code => {
+            const predTask = byWbs.get(code);
+            if (predTask && t.lateStart < predTask.lateFinish) {
+              predTask.lateFinish = t.lateStart;
+              predTask.lateStart = predTask.lateFinish - (Number(predTask.durationDays) || 1);
+            }
+          });
+        });
+      }
+
+      const criticalPathNodes = [];
+      tasks.forEach(t => {
+        t.totalFloat = Math.max(0, (t.lateStart || 0) - (t.earlyStart || 0));
+        t.isCritical = t.totalFloat === 0;
+        if (t.isCritical && t.wbsCode) criticalPathNodes.push(t.wbsCode);
+      });
+
       return sendJson(res, 200, {
         success: true,
-        projectDurationDays: 10,
-        criticalPathNodes: ["1.1", "1.3", "1.4"],
+        projectDurationDays,
+        criticalPathNodes,
         tasks
       });
     }
@@ -1024,6 +1071,7 @@ export async function scaffoldWorkspace(
     workspaceId,
     workspacePath,
     files: filesWritten,
+    fileContents: filesMap,
     fileCount: filesWritten.length,
     manifest,
   };

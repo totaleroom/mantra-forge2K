@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
-import { Sparkles, Brain, CheckCircle2, ChevronRight, Zap, ArrowRight, HelpCircle, RefreshCw } from "lucide-react";
+import { Sparkles, Brain, CheckCircle2, ChevronDown, ChevronRight, Zap, ArrowRight, HelpCircle } from "lucide-react";
 
 export function IntentBrainstormDock({
   prompt,
@@ -10,7 +10,7 @@ export function IntentBrainstormDock({
 }) {
   const [brainstorm, setBrainstorm] = useState(null);
   const [loading, setLoading] = useState(false);
-  const [activeTab, setActiveTab] = useState("all"); // 'all' | 'spec' | 'grill'
+  const [isExpanded, setIsExpanded] = useState(true);
   const [answeredGrills, setAnsweredGrills] = useState({});
   const [appliedSpec, setAppliedSpec] = useState(false);
   const lastPromptRef = useRef("");
@@ -20,9 +20,6 @@ export function IntentBrainstormDock({
   useEffect(() => {
     const trimmed = (prompt || "").trim();
     if (trimmed.length < 8) {
-      setBrainstorm(null);
-      setLoading(false);
-      setAppliedSpec(false);
       return;
     }
 
@@ -81,7 +78,8 @@ export function IntentBrainstormDock({
     };
   }, [prompt]);
 
-  if (!brainstorm && !loading) {
+  const trimmedPrompt = (prompt || "").trim();
+  if (trimmedPrompt.length < 8 || (!brainstorm && !loading)) {
     return null;
   }
 
@@ -105,141 +103,150 @@ export function IntentBrainstormDock({
   };
 
   return (
-    <div className="mt-2.5 rounded-xl border border-indigo-500/25 bg-gradient-to-br from-indigo-950/40 via-neutral-900/60 to-purple-950/30 p-3.5 backdrop-blur-md shadow-lg transition-all animate-in fade-in-50 duration-200">
-      {/* Header bar with Subagent Swarm status */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-neutral-800/80 pb-2.5">
-        <div className="flex items-center gap-2">
-          <div className="relative flex h-6 w-6 items-center justify-center rounded-lg bg-indigo-500/20 text-indigo-400">
+    <div className="rounded-xl border border-museum-gray bg-surface-container-lowest shadow-2xs overflow-hidden min-w-0">
+      {/* Header bar */}
+      <div className="flex items-center justify-between gap-2 px-3 py-2 bg-surface-container/40 border-b border-museum-gray/80">
+        <button
+          type="button"
+          onClick={() => setIsExpanded((v) => !v)}
+          className="flex items-center gap-2 min-w-0 flex-1 text-left cursor-pointer"
+        >
+          <div className="relative flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary border border-primary/20">
             <Brain className="h-3.5 w-3.5" />
-            {loading && (
-              <span className="absolute -top-0.5 -right-0.5 flex h-2 w-2">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-indigo-400 opacity-75"></span>
-                <span className="relative inline-flex rounded-full h-2 w-2 bg-indigo-500"></span>
-              </span>
-            )}
           </div>
-          <div>
-            <div className="flex items-center gap-1.5">
-              <span className="text-xs font-semibold text-neutral-200">
-                Sub-Agent Swarm Intelligence
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <span className="font-body-md text-xs font-semibold text-on-background truncate">
+                Swarm Suggestions
               </span>
-              <span className="rounded bg-indigo-500/15 px-1.5 py-0.5 text-[10px] font-medium text-indigo-300">
-                {loading ? "Deliberating..." : brainstorm?.detectedArchetype || "Active"}
+              <span className="rounded-md bg-primary/10 border border-primary/20 px-1.5 py-0.5 text-[10px] font-mono-code font-semibold text-primary shrink-0">
+                {loading ? "Analyzing" : brainstorm?.detectedArchetype || "Active"}
               </span>
             </div>
-            <p className="text-[10px] text-neutral-400">
-              Expander (Spec Complete) • Strategist (Auto-Stack) • Challenger (Grill Me)
-            </p>
           </div>
-        </div>
+          {isExpanded ? (
+            <ChevronDown className="h-3.5 w-3.5 text-secondary shrink-0" />
+          ) : (
+            <ChevronRight className="h-3.5 w-3.5 text-secondary shrink-0" />
+          )}
+        </button>
 
         {brainstorm?.recommendedStack && onOpenDrawer && (
           <button
             type="button"
             onClick={onOpenDrawer}
-            className="flex items-center gap-1 rounded-md bg-neutral-800/80 px-2 py-1 text-[11px] font-medium text-emerald-400 hover:bg-neutral-700/80 transition-colors border border-emerald-500/20"
+            className="flex items-center gap-1 rounded-lg bg-emerald-50 px-2 py-1 text-[11px] font-body-md font-semibold text-emerald-700 hover:bg-emerald-100 transition-colors border border-emerald-200 cursor-pointer shrink-0"
           >
             <Zap className="h-3 w-3" />
-            <span>Auto-Configured Stack</span>
-            <ChevronRight className="h-3 w-3 text-neutral-400" />
+            <span>Auto Stack</span>
           </button>
         )}
       </div>
 
-      {/* Proactive Insights / Highlights */}
-      {brainstorm?.proactiveInsights?.length > 0 && (
-        <div className="mt-2.5 flex flex-wrap gap-1.5">
-          {brainstorm.proactiveInsights.map((insight, idx) => (
-            <div
-              key={idx}
-              className="flex items-start gap-1.5 rounded-lg bg-neutral-900/80 px-2.5 py-1.5 text-[11px] text-neutral-300 border border-neutral-800"
-            >
-              <span className="text-indigo-400 mt-0.5">•</span>
-              <span>{insight}</span>
-            </div>
-          ))}
-        </div>
-      )}
-
-      {/* Spec Completion (Expander Agent) */}
-      {brainstorm?.refinedIntent && (
-        <div className="mt-3 rounded-lg border border-neutral-800 bg-neutral-900/90 p-2.5">
-          <div className="flex items-center justify-between gap-2 mb-1.5">
-            <span className="text-[11px] font-medium text-indigo-300 flex items-center gap-1">
-              <Sparkles className="h-3 w-3 text-indigo-400" />
-              Rekomendasi Intent yang Dilengkapi (The Expander):
-            </span>
-            <button
-              type="button"
-              onClick={handleApplySpec}
-              disabled={appliedSpec}
-              className={`flex items-center gap-1 rounded px-2 py-0.5 text-[10px] font-semibold transition-all ${
-                appliedSpec
-                  ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/30"
-                  : "bg-indigo-600 text-white hover:bg-indigo-500 shadow-sm"
-              }`}
-            >
-              {appliedSpec ? (
-                <>
-                  <CheckCircle2 className="h-3 w-3" />
-                  <span>Applied</span>
-                </>
-              ) : (
-                <>
-                  <span>Apply Spec</span>
-                  <ArrowRight className="h-3 w-3" />
-                </>
-              )}
-            </button>
-          </div>
-          <p className="text-[11px] text-neutral-300 line-clamp-2 italic leading-relaxed">
-            "{brainstorm.refinedIntent}"
-          </p>
-        </div>
-      )}
-
-      {/* Socratic "Grill Me" Questions (The Challenger Agent) */}
-      {brainstorm?.grillQuestions?.length > 0 && (
-        <div className="mt-3 space-y-2 border-t border-neutral-800/60 pt-2.5">
-          <div className="flex items-center gap-1 text-[11px] font-semibold text-amber-300">
-            <HelpCircle className="h-3 w-3" />
-            <span>Socratic Challenge ("Grill Me" - Klik opsi untuk memperjelas arsitektur):</span>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
-            {brainstorm.grillQuestions.map((q) => {
-              const selectedAnswer = answeredGrills[q.id];
-              return (
+      {isExpanded && (
+        <div className="p-3 space-y-2.5 max-h-60 overflow-y-auto overflow-x-hidden product-scroll min-w-0">
+          {brainstorm?.proactiveInsights?.length > 0 && (
+            <div className="flex flex-col gap-1.5">
+              {brainstorm.proactiveInsights.map((insight, idx) => (
                 <div
-                  key={q.id}
-                  className="rounded-lg border border-neutral-800/90 bg-neutral-950/60 p-2 text-[11px]"
+                  key={idx}
+                  className="flex items-start gap-1.5 rounded-lg bg-surface-container px-2.5 py-1.5 text-[11px] font-body-md text-on-surface-variant border border-museum-gray min-w-0 break-words"
                 >
-                  <p className="font-medium text-neutral-200 mb-1.5">{q.question}</p>
-                  <div className="flex flex-wrap gap-1">
-                    {q.options.map((opt, oIdx) => {
-                      const isSelected = selectedAnswer === opt.label;
-                      return (
-                        <button
-                          key={oIdx}
-                          type="button"
-                          onClick={() => handleGrillOptionClick(q.id, opt)}
-                          title={opt.value}
-                          className={`rounded-md px-2 py-1 text-[10px] font-medium transition-all ${
-                            isSelected
-                              ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/40"
-                              : "bg-neutral-800/90 text-neutral-300 hover:bg-neutral-700 hover:text-white border border-neutral-700/60"
-                          }`}
-                        >
-                          {isSelected && <CheckCircle2 className="inline mr-1 h-2.5 w-2.5" />}
-                          {opt.label}
-                        </button>
-                      );
-                    })}
-                  </div>
+                  <span className="text-primary font-bold shrink-0">•</span>
+                  <span className="min-w-0 break-words">{insight}</span>
                 </div>
-              );
-            })}
-          </div>
+              ))}
+            </div>
+          )}
+
+          {(brainstorm?.refinedIntent || brainstorm?.enhancedSpec) && (
+            <div className="rounded-xl border border-museum-gray bg-surface-container/60 p-2.5 space-y-1.5 min-w-0">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-body-md font-semibold text-on-background flex items-center gap-1.5 truncate">
+                  <Sparkles className="h-3.5 w-3.5 text-primary shrink-0" />
+                  <span className="truncate">Ringkasan Intent</span>
+                </span>
+                <button
+                  type="button"
+                  onClick={handleApplySpec}
+                  disabled={appliedSpec}
+                  className={`flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-body-md font-semibold transition-colors cursor-pointer shrink-0 ${
+                    appliedSpec
+                      ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                      : "bg-primary text-white hover:bg-primary-accent"
+                  }`}
+                >
+                  {appliedSpec ? (
+                    <>
+                      <CheckCircle2 className="h-3 w-3" />
+                      <span>Diterapkan</span>
+                    </>
+                  ) : (
+                    <>
+                      <span>Terapkan</span>
+                      <ArrowRight className="h-3 w-3" />
+                    </>
+                  )}
+                </button>
+              </div>
+              {brainstorm?.refinedIntent && (
+                <p className="font-body-md text-[11px] text-secondary line-clamp-2 leading-relaxed break-words">
+                  {brainstorm.refinedIntent}
+                </p>
+              )}
+              {brainstorm?.enhancedSpec && (
+                <div className="rounded-lg border border-museum-gray bg-surface-container-lowest p-2 text-[11px] font-body-md text-on-surface-variant whitespace-pre-line max-h-20 overflow-y-auto product-scroll break-words">
+                  {typeof brainstorm.enhancedSpec === "string"
+                    ? brainstorm.enhancedSpec
+                    : JSON.stringify(brainstorm.enhancedSpec, null, 2)}
+                </div>
+              )}
+            </div>
+          )}
+
+          {brainstorm?.grillQuestions?.length > 0 && (
+            <div className="space-y-2 border-t border-museum-gray/80 pt-2">
+              <div className="flex items-center gap-1.5 text-[11px] font-body-md font-semibold text-amber-800">
+                <HelpCircle className="h-3.5 w-3.5 text-amber-700 shrink-0" />
+                <span>Pertanyaan Cepat</span>
+              </div>
+
+              <div className="flex flex-col gap-2">
+                {brainstorm.grillQuestions.map((q) => {
+                  const selectedAnswer = answeredGrills[q.id];
+                  return (
+                    <div
+                      key={q.id}
+                      className="rounded-xl border border-museum-gray bg-surface-container-lowest p-2.5 text-[11px] min-w-0"
+                    >
+                      <p className="font-body-md font-semibold text-on-background mb-1.5 break-words">{q.question}</p>
+                      <div className="flex flex-wrap gap-1">
+                        {q.options.map((opt, oIdx) => {
+                          const isSelected = selectedAnswer === opt.label;
+                          return (
+                            <button
+                              key={oIdx}
+                              type="button"
+                              onClick={() => handleGrillOptionClick(q.id, opt)}
+                              title={opt.value}
+                              className={`rounded-lg px-2 py-1 text-[11px] font-body-md font-medium transition-colors cursor-pointer ${
+                                isSelected
+                                  ? "bg-emerald-50 text-emerald-800 border border-emerald-300"
+                                  : "bg-surface-container text-secondary hover:bg-surface-container-high hover:text-on-background border border-museum-gray"
+                              }`}
+                            >
+                              {isSelected && <CheckCircle2 className="inline mr-1 h-2.5 w-2.5 text-emerald-700" />}
+                              {opt.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </div>
       )}
     </div>

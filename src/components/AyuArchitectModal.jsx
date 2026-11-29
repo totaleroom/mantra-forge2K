@@ -1,7 +1,7 @@
 // src/components/AyuArchitectModal.jsx
 import React, { useState, useEffect, useRef } from 'react';
 import { C, TAG_GROUPS } from '../data/configConstants';
-import { AYU_SECTION_MARKER, extractBlueprintAddendum, parseAyuBlueprintJson, tagsFromBlueprintJson } from '../lib/ideaMerge';
+import { AYU_SECTION_MARKER, extractBlueprintAddendum, parseAyuBlueprintJson, tagsFromBlueprintJson, validateAyuBlueprint } from '../lib/ideaMerge';
 import { buildAyuGapProbeContext } from '../lib/directiveClarity';
 
 const AYU_SESSION_KEY = 'mantra_ayu_architect_session';
@@ -39,11 +39,11 @@ function clearAyuSession() {
   }
 }
 
-async function readChatbotStream(response) {
+async function readChatbotStream(response, onChunk) {
   const contentType = response.headers.get('content-type') || '';
-  const rawText = await response.text();
 
   if (!response.ok) {
+    const rawText = await response.text();
     let serverError = '';
     if (contentType.includes('application/json')) {
       try {
@@ -56,19 +56,38 @@ async function readChatbotStream(response) {
     throw new Error(serverError || rawText.substring(0, 200) || `HTTP ${response.status}`);
   }
 
-  if (contentType.includes('application/json')) {
-    try {
-      const jsonData = JSON.parse(rawText);
-      if (jsonData && typeof jsonData.content === 'string') {
-        return jsonData.content;
+  if (contentType.includes('application/json') || !response.body || typeof response.body.getReader !== 'function') {
+    const rawText = await response.text();
+    if (contentType.includes('application/json')) {
+      try {
+        const jsonData = JSON.parse(rawText);
+        if (jsonData && typeof jsonData.content === 'string') {
+          if (onChunk) onChunk(jsonData.content);
+          return jsonData.content;
+        }
+      } catch {
+        // fall through to raw text
       }
-      return rawText;
-    } catch {
-      return rawText;
     }
+    if (onChunk) onChunk(rawText);
+    return rawText;
   }
 
-  return rawText;
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder('utf-8');
+  let accumulated = '';
+
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    if (value) {
+      accumulated += decoder.decode(value, { stream: true });
+      if (onChunk) onChunk(accumulated);
+    }
+  }
+  accumulated += decoder.decode();
+  if (onChunk) onChunk(accumulated);
+  return accumulated;
 }
 
 // Helper to format available tech catalog
@@ -80,14 +99,14 @@ const getTechCatalogString = () => {
 
 // Avatar Components
 const UserAvatar = () => (
-  <div style={{ width: 36, height: 36, borderRadius: '50%', background: C.surfLow, display: 'flex', alignItems: 'center', justifyContent: 'center', border: `1px solid ${C.outlineVar}`, flexShrink: 0 }}>
-    <span style={{ fontSize: 16 }}>👤</span>
+  <div style={{ width: 34, height: 34, borderRadius: '50%', background: '#F3ECE8', display: 'flex', alignItems: 'center', justifyContent: 'center', border: '1px solid rgba(28,27,27,0.1)', flexShrink: 0, fontSize: 12, fontWeight: 700, color: '#1C1B1B' }}>
+    U
   </div>
 );
 
 const AyuAvatar = () => (
-  <div style={{ width: 36, height: 36, borderRadius: '50%', background: C.navy, display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 2px 8px rgba(0,0,0,0.12)', flexShrink: 0 }}>
-    <span style={{ fontSize: 16, color: '#fff' }}>✨</span>
+  <div style={{ width: 34, height: 34, borderRadius: '50%', background: '#1C1B1B', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 2px 6px rgba(28,27,27,0.14)', flexShrink: 0, fontSize: 12, fontWeight: 700, color: '#FFFFFF' }}>
+    A
   </div>
 );
 
@@ -133,10 +152,6 @@ export default function AyuArchitectModal({
     return () => window.removeEventListener('resize', onResize);
   }, []);
 
-  useEffect(() => {
-    if (!isOpen) return;
-    setIsNarrow(window.innerWidth < 960);
-  }, [isOpen]);
   const preSelectedList = Object.entries(currentTags || {})
     .filter(([_, opts]) => opts && opts.length > 0)
     .map(([key, opts]) => `${key.toUpperCase()}: ${opts.join(', ')}`)
@@ -148,24 +163,26 @@ Saya siap membantu Anda memetakan visi arsitektur sistem Anda dari prinsip dasar
 
 Silakan ceritakan ide dasar aplikasi atau sistem yang ingin Anda bangun!`;
 
+  const sendMessageRef = useRef(null);
+
   useEffect(() => {
     if (!isOpen) {
       autoProbeSentRef.current = false;
-      setStreamingContent('');
       return;
     }
 
     if (messages.length > 0) return;
 
-    const saved = loadAyuSession(ideaFingerprint);
-    if (saved?.messages?.length) {
-      setMessages(saved.messages);
-      if (saved.trackerState) setTrackerState(saved.trackerState);
-      return;
-    }
-
-    setMessages([{ role: 'assistant', content: defaultGreeting }]);
-  }, [isOpen, messages.length, ideaFingerprint]);
+    queueMicrotask(() => {
+      const saved = loadAyuSession(ideaFingerprint);
+      if (saved?.messages?.length) {
+        setMessages(saved.messages);
+        if (saved.trackerState) setTrackerState(saved.trackerState);
+        return;
+      }
+      setMessages([{ role: 'assistant', content: defaultGreeting }]);
+    });
+  }, [isOpen, messages.length, ideaFingerprint, defaultGreeting]);
 
   useEffect(() => {
     if (!isOpen || messages.length === 0) return;
@@ -181,12 +198,12 @@ Silakan ceritakan ide dasar aplikasi atau sistem yang ingin Anda bangun!`;
     autoProbeSentRef.current = true;
     const probeSeed = directiveClarity.probePriority?.hint
       || 'Tolong analisis draf directive saya dan ajukan pertanyaan pertama untuk melengkapi kekosongan arsitektur.';
-    sendMessage(probeSeed, { isAutoProbe: true });
+    sendMessageRef.current?.(probeSeed, { isAutoProbe: true });
   }, [isOpen, autoProbe, directiveClarity, messages, ideaFingerprint]);
 
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages, loading]);
+  }, [messages, loading, streamingContent]);
 
   // Auto-resize textarea
   useEffect(() => {
@@ -195,8 +212,6 @@ Silakan ceritakan ide dasar aplikasi atau sistem yang ingin Anda bangun!`;
       textareaRef.current.style.height = `${Math.min(textareaRef.current.scrollHeight, 200)}px`;
     }
   }, [inputVal]);
-
-  if (!isOpen) return null;
 
   const parseStateTracker = (text) => {
     const regex = /\[STATE_TRACKER:\s*PHASE_(\d+)_OF_5\s*\|\s*COMPLETENESS:\s*(\d+)%\s*\|\s*DOMAIN:\s*(.*?)\s*\|\s*STACK:\s*(.*?)\]/i;
@@ -341,7 +356,9 @@ ${gapProbeContext}
         credentials: "include"
       });
 
-      const reply = await readChatbotStream(response);
+      const reply = await readChatbotStream(response, (chunk) => {
+        setStreamingContent(chunk);
+      });
       setStreamingContent('');
 
       const stateObj = parseStateTracker(reply);
@@ -360,6 +377,9 @@ ${gapProbeContext}
       setLoading(false);
     }
   };
+  useEffect(() => {
+    sendMessageRef.current = sendMessage;
+  });
 
   const handleSend = () => {
     if (!inputVal.trim() || loading) return;
@@ -376,14 +396,20 @@ ${gapProbeContext}
     sendMessage(`${opt.label} (${opt.description})`);
   };
 
+  const handleRepairBlueprintJson = () => {
+    if (loading) return;
+    sendMessage(
+      'Tolong perbaiki blok JSON blueprint terakhir agar valid dan sesuai skema: sertakan ```json dengan field "blueprint" (string >= 30 karakter), "entities" (array nama entitas), dan "recommendedTags" menggunakan opsi exact dari katalog.',
+    );
+  };
+
   const renderMessageContent = (msg, isLatest) => {
     if (msg.role === 'user') {
-      return <div style={{ whiteSpace: 'pre-wrap', lineHeight: 1.6 }}>{msg.content}</div>;
+      return <div style={{ whiteSpace: 'pre-wrap', lineHeight: 1.6, fontSize: 14, color: '#1C1B1B' }}>{msg.content}</div>;
     }
 
     let text = msg.content;
     let moeBlock = '';
-    let trackerBlock = '';
 
     const moeRegex = /(🧠 \*\*Analisis Arsitektur[\s\S]*?\*\*[\s\S]*?\n\n)/i;
     const moeMatch = text.match(moeRegex);
@@ -395,38 +421,149 @@ ${gapProbeContext}
     const trackerRegex = /(\[STATE_TRACKER:[\s\S]*?\])/i;
     const trackerMatch = text.match(trackerRegex);
     if (trackerMatch) {
-      trackerBlock = trackerMatch[1];
       text = text.replace(trackerRegex, '');
     }
 
-    const jsonRegex = /```json\s*([\s\S]*?)\s*```/;
-    const jsonMatch = text.match(jsonRegex);
+    const jsonMatches = [...text.matchAll(/```json\s*([\s\S]*?)\s*```/gi)];
     let cardData = null;
-    if (jsonMatch) {
+    let blueprintValidation = null;
+    let jsonParseError = false;
+
+    for (const m of jsonMatches) {
       try {
-        cardData = JSON.parse(jsonMatch[1]);
-        text = text.replace(jsonRegex, '');
-      } catch (e) {}
+        const parsed = JSON.parse(m[1]);
+        if (parsed && Array.isArray(parsed.options)) {
+          cardData = parsed;
+        } else if (parsed && (parsed.blueprint || parsed.recommendedTags || parsed.recommended_tags || Array.isArray(parsed.entities))) {
+          const parsedBp = parseAyuBlueprintJson(m[0]) || {
+            blueprintText: typeof parsed.blueprint === 'string' ? parsed.blueprint : '',
+            recommendedTags: parsed.recommendedTags || parsed.recommended_tags || {},
+            entities: parsed.entities || [],
+          };
+          blueprintValidation = validateAyuBlueprint(parsedBp, TAG_GROUPS);
+        }
+      } catch {
+        jsonParseError = true;
+      }
     }
+
+    if (jsonMatches.length > 0 && !jsonParseError) {
+      text = text.replace(/```json\s*[\s\S]*?\s*```/gi, '');
+    }
+
+    const shouldShowRepairPrompt = isLatest && (
+      jsonParseError ||
+      (trackerState.completeness >= 95 && (!blueprintValidation || !blueprintValidation.valid))
+    );
 
     return (
       <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
         {moeBlock && (
           <div style={{
-            background: 'rgba(123, 97, 255, 0.05)',
-            borderLeft: `2px solid ${C.navy}`,
+            background: '#F5EFEA',
+            borderLeft: '3px solid #FF4400',
             padding: '10px 14px',
             borderRadius: '0 8px 8px 0',
             fontFamily: C.body,
             fontSize: 13,
             lineHeight: 1.5,
-            color: C.onSurfVar
+            color: '#4F4A47',
           }}>
             {moeBlock.replace(/\*\*|🧠 /g, '')}
           </div>
         )}
-        <div style={{ whiteSpace: 'pre-wrap', lineHeight: 1.6, fontSize: 14 }}>{text.trim()}</div>
-        
+        <div style={{ whiteSpace: 'pre-wrap', lineHeight: 1.65, fontSize: 14, color: '#1C1B1B' }}>{text.trim()}</div>
+
+        {blueprintValidation?.structured && (
+          <div style={{
+            background: '#FFFFFF',
+            border: `1px solid ${blueprintValidation.valid ? 'rgba(22, 163, 74, 0.3)' : 'rgba(217, 119, 6, 0.35)'}`,
+            borderRadius: 12,
+            padding: '14px 16px',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 10,
+            boxShadow: '0 2px 8px rgba(28, 27, 27, 0.04)',
+          }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+              <span style={{ fontSize: 12, fontWeight: 700, color: '#1C1B1B', fontFamily: C.display }}>
+                Blueprint Summary
+              </span>
+              <span style={{
+                fontSize: 11,
+                fontWeight: 600,
+                padding: '2px 8px',
+                borderRadius: 999,
+                background: blueprintValidation.valid ? 'rgba(22, 163, 74, 0.1)' : 'rgba(217, 119, 6, 0.12)',
+                color: blueprintValidation.valid ? '#15803D' : '#B45309',
+              }}>
+                {blueprintValidation.valid ? 'Schema Valid' : 'Needs Review'}
+              </span>
+            </div>
+
+            {blueprintValidation.structured.entities.length > 0 && (
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                {blueprintValidation.structured.entities.map((entity) => (
+                  <span key={entity} style={{
+                    fontSize: 11,
+                    fontWeight: 600,
+                    padding: '3px 8px',
+                    borderRadius: 6,
+                    background: '#FCF9F8',
+                    border: '1px solid rgba(28, 27, 27, 0.1)',
+                    color: '#1C1B1B',
+                  }}>
+                    {entity}
+                  </span>
+                ))}
+              </div>
+            )}
+
+            {blueprintValidation.errors.length > 0 && (
+              <div style={{ fontSize: 12, color: '#B45309' }}>
+                {blueprintValidation.errors.join(' ')}
+              </div>
+            )}
+          </div>
+        )}
+
+        {shouldShowRepairPrompt && (
+          <div style={{
+            background: '#FFF7ED',
+            border: '1px solid rgba(255, 68, 0, 0.25)',
+            borderRadius: 10,
+            padding: '10px 14px',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 12,
+          }}>
+            <span style={{ fontSize: 12, color: '#9A3412' }}>
+              {jsonParseError
+                ? 'Blok JSON dari Ayu belum valid. Minta Ayu memperbaiki format JSON.'
+                : 'Blueprint JSON belum lengkap untuk digabungkan ke directive.'}
+            </span>
+            <button
+              type="button"
+              onClick={handleRepairBlueprintJson}
+              disabled={loading}
+              style={{
+                background: '#FF4400',
+                color: '#FFFFFF',
+                border: 'none',
+                borderRadius: 8,
+                padding: '6px 12px',
+                fontSize: 12,
+                fontWeight: 600,
+                cursor: loading ? 'not-allowed' : 'pointer',
+                flexShrink: 0,
+              }}
+            >
+              Perbaiki Blueprint JSON
+            </button>
+          </div>
+        )}
+
         {cardData && cardData.options && (
           <div style={{
             marginTop: 8,
@@ -443,34 +580,34 @@ ${gapProbeContext}
                 onClick={() => handleOptionClick(opt)}
                 disabled={!isLatest || loading}
                 style={{
-                  background: 'rgba(255, 255, 255, 0.02)',
-                  border: '1px solid rgba(123, 97, 255, 0.15)',
+                  background: '#FFFFFF',
+                  border: '1px solid rgba(28, 27, 27, 0.12)',
                   borderRadius: 10,
                   padding: '12px 16px',
                   textAlign: 'left',
                   cursor: isLatest && !loading ? 'pointer' : 'default',
-                  transition: 'all 0.2s',
+                  transition: 'all 0.18s',
                   display: 'flex',
                   flexDirection: 'column',
                   gap: 6,
-                  color: '#fff',
-                  opacity: isLatest ? 1 : 0.5,
+                  color: '#1C1B1B',
+                  opacity: isLatest ? 1 : 0.6,
                 }}
                 onMouseEnter={e => {
                   if (isLatest && !loading) {
-                    e.currentTarget.style.background = 'rgba(123, 97, 255, 0.08)';
-                    e.currentTarget.style.borderColor = C.navy;
+                    e.currentTarget.style.background = '#FFF7F4';
+                    e.currentTarget.style.borderColor = '#FF4400';
                   }
                 }}
                 onMouseLeave={e => {
                   if (isLatest && !loading) {
-                    e.currentTarget.style.background = 'rgba(255, 255, 255, 0.02)';
-                    e.currentTarget.style.borderColor = 'rgba(123, 97, 255, 0.15)';
+                    e.currentTarget.style.background = '#FFFFFF';
+                    e.currentTarget.style.borderColor = 'rgba(28, 27, 27, 0.12)';
                   }
                 }}
               >
-                <span style={{ fontWeight: 600, fontSize: 14, color: C.navy }}>{opt.label}</span>
-                <span style={{ fontSize: 12, color: C.outline, lineHeight: 1.4 }}>{opt.description}</span>
+                <span style={{ fontWeight: 600, fontSize: 14, color: '#1C1B1B' }}>{opt.label}</span>
+                <span style={{ fontSize: 12, color: '#6E6A68', lineHeight: 1.4 }}>{opt.description}</span>
               </button>
             ))}
           </div>
@@ -515,11 +652,15 @@ ${gapProbeContext}
     onClose();
   };
 
+  if (!isOpen) return null;
+
   return (
     <div style={{
       position: 'fixed',
       inset: 0,
-      backgroundColor: '#0a0b0e',
+      backgroundColor: '#FCF9F8',
+      color: '#1C1B1B',
+      fontFamily: C.body,
       zIndex: 9999,
       display: 'flex',
       flexDirection: isNarrow ? 'column' : 'row',
@@ -538,19 +679,19 @@ ${gapProbeContext}
         {/* Header */}
         <div style={{
           height: 60,
-          borderBottom: '1px solid rgba(255,255,255,0.05)',
+          borderBottom: '1px solid rgba(28, 27, 27, 0.08)',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
           padding: '0 24px',
-          background: 'rgba(10, 11, 14, 0.95)',
+          background: '#FFFFFF',
           flexShrink: 0,
         }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-            <button onClick={onClose} style={{ background: 'none', border: 'none', color: C.outline, fontSize: 18, cursor: 'pointer', padding: 4 }}>
+            <button type="button" onClick={onClose} style={{ background: '#F5EFEA', border: '1px solid rgba(28,27,27,0.08)', borderRadius: 8, color: '#1C1B1B', fontSize: 15, cursor: 'pointer', padding: '4px 10px' }}>
               ←
             </button>
-            <h3 style={{ margin: 0, fontSize: 16, fontWeight: 600, color: '#fff' }}>Ayu Architect</h3>
+            <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: '#1C1B1B', fontFamily: C.display }}>Ayu Architect</h3>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             {isNarrow && (
@@ -558,9 +699,9 @@ ${gapProbeContext}
                 type="button"
                 onClick={() => setSidebarOpen((v) => !v)}
                 style={{
-                  background: 'rgba(255,255,255,0.06)',
-                  border: '1px solid rgba(255,255,255,0.1)',
-                  color: '#ccc',
+                  background: '#F5EFEA',
+                  border: '1px solid rgba(28, 27, 27, 0.1)',
+                  color: '#1C1B1B',
                   fontSize: 11,
                   fontWeight: 600,
                   padding: '6px 10px',
@@ -572,29 +713,30 @@ ${gapProbeContext}
               </button>
             )}
             {!isKeyConfigured() && (
-              <div style={{ fontSize: 12, color: C.amber, display: 'flex', alignItems: 'center', gap: 8, background: 'rgba(251, 188, 5, 0.1)', padding: '4px 12px', borderRadius: 20 }}>
-                ⚠️ API Key Not Set
+              <div style={{ fontSize: 12, color: '#B45309', display: 'flex', alignItems: 'center', gap: 8, background: 'rgba(217, 119, 6, 0.1)', padding: '4px 12px', borderRadius: 20 }}>
+                API Key Not Set
               </div>
             )}
           </div>
         </div>
 
         {/* Chat Feed */}
-        <div style={{ flex: 1, overflowY: 'auto', padding: isNarrow ? '24px 0 8px' : '40px 0', scrollBehavior: 'smooth', minHeight: 0 }}>
-          <div style={{ maxWidth: 850, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 32, padding: '0 24px' }}>
+        <div style={{ flex: 1, overflowY: 'auto', padding: isNarrow ? '24px 0 8px' : '32px 0', scrollBehavior: 'smooth', minHeight: 0 }}>
+          <div style={{ maxWidth: 850, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 24, padding: '0 24px' }}>
             {messages.map((msg, idx) => (
               <div key={idx} style={{
                 display: 'flex',
-                gap: 20,
+                gap: 14,
                 flexDirection: msg.role === 'user' ? 'row-reverse' : 'row'
               }}>
                 {msg.role === 'user' ? <UserAvatar /> : <AyuAvatar />}
                 <div style={{
                   maxWidth: '85%',
-                  background: msg.role === 'user' ? 'rgba(255,255,255,0.03)' : 'transparent',
-                  padding: msg.role === 'user' ? '12px 18px' : '0',
-                  borderRadius: msg.role === 'user' ? 16 : 0,
-                  color: '#ececec',
+                  background: msg.role === 'user' ? '#F3ECE8' : '#FFFFFF',
+                  border: msg.role === 'user' ? '1px solid rgba(28,27,27,0.06)' : '1px solid rgba(28,27,27,0.08)',
+                  padding: '14px 18px',
+                  borderRadius: 14,
+                  color: '#1C1B1B',
                 }}>
                   {renderMessageContent(msg, idx === messages.length - 1)}
                 </div>
@@ -602,28 +744,38 @@ ${gapProbeContext}
             ))}
 
             {loading && streamingContent && (
-              <div style={{ display: 'flex', gap: 20 }}>
+              <div style={{ display: 'flex', gap: 14 }}>
                 <AyuAvatar />
-                <div style={{ whiteSpace: 'pre-wrap', lineHeight: 1.6, fontSize: 14, color: '#ececec', opacity: 0.85 }}>
+                <div style={{
+                  maxWidth: '85%',
+                  background: '#FFFFFF',
+                  border: '1px solid rgba(28,27,27,0.08)',
+                  padding: '14px 18px',
+                  borderRadius: 14,
+                  whiteSpace: 'pre-wrap',
+                  lineHeight: 1.65,
+                  fontSize: 14,
+                  color: '#1C1B1B',
+                }}>
                   {streamingContent}
                 </div>
               </div>
             )}
             {loading && !streamingContent && (
-              <div style={{ display: 'flex', gap: 20 }}>
+              <div style={{ display: 'flex', gap: 14, alignItems: 'center' }}>
                 <AyuAvatar />
-                <div style={{ color: C.outline, fontSize: 14, display: 'flex', alignItems: 'center', gap: 12 }}>
-                  Ayu is probing...
+                <div style={{ color: '#6E6A68', fontSize: 14, display: 'flex', alignItems: 'center', gap: 10 }}>
+                  Ayu is analyzing...
                   <div style={{ display: 'flex', gap: 4 }}>
-                    <div style={{ width: 4, height: 4, borderRadius: '50%', background: C.navy, animation: 'pulse 1s infinite' }} />
-                    <div style={{ width: 4, height: 4, borderRadius: '50%', background: C.navy, animation: 'pulse 1s infinite', animationDelay: '0.2s' }} />
-                    <div style={{ width: 4, height: 4, borderRadius: '50%', background: C.navy, animation: 'pulse 1s infinite', animationDelay: '0.4s' }} />
+                    <div style={{ width: 5, height: 5, borderRadius: '50%', background: '#FF4400', animation: 'pulse 1s infinite' }} />
+                    <div style={{ width: 5, height: 5, borderRadius: '50%', background: '#FF4400', animation: 'pulse 1s infinite', animationDelay: '0.2s' }} />
+                    <div style={{ width: 5, height: 5, borderRadius: '50%', background: '#FF4400', animation: 'pulse 1s infinite', animationDelay: '0.4s' }} />
                   </div>
                 </div>
               </div>
             )}
             {errorMsg && (
-              <div style={{ color: C.red, background: 'rgba(234, 67, 53, 0.1)', padding: '12px 16px', borderRadius: 8, fontSize: 14 }}>
+              <div style={{ color: '#B91C1C', background: '#FEF2F2', border: '1px solid rgba(185,28,28,0.2)', padding: '12px 16px', borderRadius: 10, fontSize: 13 }}>
                 {errorMsg}
               </div>
             )}
@@ -633,25 +785,26 @@ ${gapProbeContext}
 
         {/* Input Area */}
         <div style={{
-          padding: isNarrow ? '12px 16px' : '24px',
-          background: 'linear-gradient(to top, rgba(10,11,14,1) 50%, rgba(10,11,14,0))',
+          padding: isNarrow ? '12px 16px' : '20px 24px',
+          background: '#FCF9F8',
+          borderTop: '1px solid rgba(28,27,27,0.06)',
           flexShrink: 0,
           position: 'relative',
           zIndex: 2,
         }}>
           <div style={{ maxWidth: 850, margin: '0 auto', position: 'relative' }}>
             <div style={{
-              background: 'rgba(255, 255, 255, 0.05)',
-              border: `1px solid rgba(255, 255, 255, 0.1)`,
-              borderRadius: 16,
-              padding: '12px 16px',
+              background: '#FFFFFF',
+              border: '1px solid rgba(28, 27, 27, 0.14)',
+              borderRadius: 14,
+              padding: '10px 14px',
               display: 'flex',
               alignItems: 'flex-end',
               gap: 12,
               transition: 'border-color 0.2s, box-shadow 0.2s',
             }}
-            onFocus={e => { e.currentTarget.style.borderColor = C.navy; e.currentTarget.style.boxShadow = '0 0 0 3px rgba(28, 27, 27, 0.08)'; }}
-            onBlur={e => { e.currentTarget.style.borderColor = 'rgba(255, 255, 255, 0.1)'; e.currentTarget.style.boxShadow = 'none'; }}
+            onFocus={e => { e.currentTarget.style.borderColor = '#FF4400'; e.currentTarget.style.boxShadow = '0 0 0 3px rgba(255, 68, 0, 0.12)'; }}
+            onBlur={e => { e.currentTarget.style.borderColor = 'rgba(28, 27, 27, 0.14)'; e.currentTarget.style.boxShadow = 'none'; }}
             >
               <textarea
                 ref={textareaRef}
@@ -669,8 +822,8 @@ ${gapProbeContext}
                   flex: 1,
                   background: 'transparent',
                   border: 'none',
-                  color: '#fff',
-                  fontSize: 15,
+                  color: '#1C1B1B',
+                  fontSize: 14,
                   lineHeight: 1.5,
                   maxHeight: 200,
                   outline: 'none',
@@ -680,15 +833,16 @@ ${gapProbeContext}
                 }}
               />
               <button
+                type="button"
                 onClick={handleSend}
                 disabled={loading || !inputVal.trim()}
                 style={{
-                  background: loading || !inputVal.trim() ? 'rgba(255,255,255,0.1)' : C.orange,
-                  color: loading || !inputVal.trim() ? 'rgba(255,255,255,0.3)' : '#fff',
+                  background: loading || !inputVal.trim() ? '#E7E0DC' : '#FF4400',
+                  color: loading || !inputVal.trim() ? '#8F8885' : '#FFFFFF',
                   border: 'none',
                   borderRadius: '50%',
-                  width: 36,
-                  height: 36,
+                  width: 34,
+                  height: 34,
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
@@ -700,8 +854,8 @@ ${gapProbeContext}
                 ↑
               </button>
             </div>
-            <div style={{ textAlign: 'center', marginTop: 12, fontSize: 12, color: C.outline }}>
-              Ayu Architect operates on BYOK AI. Responses may take longer for complex architectural synthesis.
+            <div style={{ textAlign: 'center', marginTop: 8, fontSize: 12, color: '#6E6A68' }}>
+              Ayu Architect operates on BYOK AI. Responses stream live as the blueprint is synthesized.
             </div>
           </div>
         </div>
@@ -712,9 +866,9 @@ ${gapProbeContext}
       <div style={{
         width: isNarrow ? '100%' : 340,
         maxHeight: isNarrow ? '42vh' : '100%',
-        background: '#12141a',
-        borderLeft: isNarrow ? 'none' : '1px solid rgba(255,255,255,0.05)',
-        borderTop: isNarrow ? '1px solid rgba(255,255,255,0.05)' : 'none',
+        background: '#FFFFFF',
+        borderLeft: isNarrow ? 'none' : '1px solid rgba(28, 27, 27, 0.08)',
+        borderTop: isNarrow ? '1px solid rgba(28, 27, 27, 0.08)' : 'none',
         display: 'flex',
         flexDirection: 'column',
         padding: '24px 20px',
@@ -723,30 +877,30 @@ ${gapProbeContext}
         position: 'relative',
         zIndex: 1,
       }}>
-        <h4 style={{ margin: '0 0 24px 0', fontSize: 14, fontWeight: 600, color: '#fff', display: 'flex', alignItems: 'center', gap: 8 }}>
-          <span style={{ color: C.navy }}>●</span> Live Context Preview
+        <h4 style={{ margin: '0 0 20px 0', fontSize: 14, fontWeight: 700, color: '#1C1B1B', fontFamily: C.display, display: 'flex', alignItems: 'center', gap: 8 }}>
+          <span style={{ color: '#FF4400' }}>●</span> Live Context Preview
         </h4>
 
         {/* State Tracker Widget */}
-        <div style={{ background: 'rgba(255,255,255,0.03)', borderRadius: 12, padding: 16, marginBottom: 24, border: '1px solid rgba(255,255,255,0.05)' }}>
+        <div style={{ background: '#FCF9F8', borderRadius: 12, padding: 16, marginBottom: 20, border: '1px solid rgba(28, 27, 27, 0.08)' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}>
-            <span style={{ fontSize: 11, color: C.outline, fontWeight: 600 }}>COMPLETENESS</span>
-            <span style={{ fontSize: 11, color: trackerState.completeness >= 95 ? C.green : C.navy, fontWeight: 700 }}>
+            <span style={{ fontSize: 11, color: '#6E6A68', fontWeight: 600 }}>COMPLETENESS</span>
+            <span style={{ fontSize: 11, color: trackerState.completeness >= 95 ? '#15803D' : '#FF4400', fontWeight: 700, fontFamily: C.mono }}>
               {trackerState.completeness}%
             </span>
           </div>
-          <div style={{ width: '100%', height: 6, background: 'rgba(0,0,0,0.5)', borderRadius: 3, overflow: 'hidden', marginBottom: 16 }}>
-            <div style={{ width: `${trackerState.completeness}%`, height: '100%', background: trackerState.completeness >= 95 ? C.green : C.navy, transition: 'width 0.5s ease-out' }} />
+          <div style={{ width: '100%', height: 6, background: '#E7E0DC', borderRadius: 3, overflow: 'hidden', marginBottom: 16 }}>
+            <div style={{ width: `${trackerState.completeness}%`, height: '100%', background: trackerState.completeness >= 95 ? '#16A34A' : '#FF4400', transition: 'width 0.4s ease-out' }} />
           </div>
-          
+
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <div>
-              <div style={{ fontSize: 10, color: C.outline, marginBottom: 4 }}>PHASE</div>
-              <div style={{ fontSize: 13, color: '#fff', fontWeight: 600 }}>{trackerState.phase} / 5</div>
+              <div style={{ fontSize: 10, color: '#6E6A68', marginBottom: 4 }}>PHASE</div>
+              <div style={{ fontSize: 13, color: '#1C1B1B', fontWeight: 600, fontFamily: C.mono }}>{trackerState.phase} / 5</div>
             </div>
             <div>
-              <div style={{ fontSize: 10, color: C.outline, marginBottom: 4 }}>DOMAIN</div>
-              <div style={{ fontSize: 13, color: '#fff', fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+              <div style={{ fontSize: 10, color: '#6E6A68', marginBottom: 4 }}>DOMAIN</div>
+              <div style={{ fontSize: 13, color: '#1C1B1B', fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                 {trackerState.domain}
               </div>
             </div>
@@ -754,29 +908,30 @@ ${gapProbeContext}
         </div>
 
         {/* Provider Info */}
-        <div style={{ marginBottom: 24 }}>
-          <h5 style={{ margin: '0 0 12px 0', fontSize: 11, color: C.outline, fontWeight: 600, letterSpacing: '0.05em' }}>AI PROVIDER</h5>
-          <div style={{ fontSize: 13, color: '#ccc', display: 'flex', alignItems: 'center', gap: 8 }}>
-            <div style={{ width: 8, height: 8, borderRadius: '50%', background: C.green }} />
-            {cfg?.providerId ? cfg.providerId.toUpperCase() : 'OPENAI'} 
-            <span style={{ color: C.outline }}>({cfg?.customModel || cfg?.model || 'gpt-4o'})</span>
+        <div style={{ marginBottom: 20 }}>
+          <h5 style={{ margin: '0 0 10px 0', fontSize: 11, color: '#6E6A68', fontWeight: 600, letterSpacing: '0.05em' }}>AI PROVIDER</h5>
+          <div style={{ fontSize: 13, color: '#1C1B1B', display: 'flex', alignItems: 'center', gap: 8 }}>
+            <div style={{ width: 8, height: 8, borderRadius: '50%', background: '#16A34A' }} />
+            {cfg?.providerId ? cfg.providerId.toUpperCase() : 'OPENAI'}
+            <span style={{ color: '#6E6A68', fontFamily: C.mono, fontSize: 12 }}>({cfg?.customModel || cfg?.model || 'gpt-4o'})</span>
           </div>
           {cfg?.customBase && (
-             <div style={{ fontSize: 11, color: C.outline, marginTop: 4, fontFamily: 'monospace' }}>
+             <div style={{ fontSize: 11, color: '#6E6A68', marginTop: 4, fontFamily: C.mono }}>
                Base: {cfg.customBase}
              </div>
           )}
         </div>
 
         {/* Initial Draft Idea */}
-        <div style={{ marginBottom: 24 }}>
-          <h5 style={{ margin: '0 0 12px 0', fontSize: 11, color: C.outline, fontWeight: 600, letterSpacing: '0.05em' }}>INITIAL DRAFT</h5>
-          <div style={{ 
-            fontSize: 13, 
-            color: '#aaa', 
-            lineHeight: 1.5, 
-            background: 'rgba(0,0,0,0.2)', 
-            padding: 12, 
+        <div style={{ marginBottom: 20 }}>
+          <h5 style={{ margin: '0 0 10px 0', fontSize: 11, color: '#6E6A68', fontWeight: 600, letterSpacing: '0.05em' }}>INITIAL DRAFT</h5>
+          <div style={{
+            fontSize: 13,
+            color: '#4F4A47',
+            lineHeight: 1.5,
+            background: '#FCF9F8',
+            border: '1px solid rgba(28, 27, 27, 0.06)',
+            padding: 12,
             borderRadius: 8,
             fontStyle: currentIdea ? 'normal' : 'italic'
           }}>
@@ -786,22 +941,22 @@ ${gapProbeContext}
 
         {/* Directive gaps being probed */}
         {directiveClarity?.gaps?.length > 0 && (
-          <div style={{ marginBottom: 24 }}>
-            <h5 style={{ margin: '0 0 12px 0', fontSize: 11, color: C.outline, fontWeight: 600, letterSpacing: '0.05em' }}>CLARITY GAPS</h5>
+          <div style={{ marginBottom: 20 }}>
+            <h5 style={{ margin: '0 0 10px 0', fontSize: 11, color: '#6E6A68', fontWeight: 600, letterSpacing: '0.05em' }}>CLARITY GAPS</h5>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
               {directiveClarity.gaps.slice(0, 4).map((gap) => (
                 <div
                   key={gap.id}
                   style={{
                     fontSize: 11,
-                    padding: '6px 8px',
-                    borderRadius: 6,
-                    background: 'rgba(255,255,255,0.02)',
-                    border: '1px solid rgba(255,255,255,0.06)',
-                    color: C.outline,
+                    padding: '8px 10px',
+                    borderRadius: 8,
+                    background: '#FCF9F8',
+                    border: '1px solid rgba(28, 27, 27, 0.08)',
+                    color: '#6E6A68',
                   }}
                 >
-                  <span style={{ color: '#ccc', fontWeight: 600 }}>{gap.label}</span>
+                  <span style={{ color: '#1C1B1B', fontWeight: 600 }}>{gap.label}</span>
                   <div style={{ fontSize: 10, marginTop: 2 }}>{gap.hint}</div>
                 </div>
               ))}
@@ -810,41 +965,42 @@ ${gapProbeContext}
         )}
 
         {/* Selected Stack */}
-        <div style={{ marginBottom: 24 }}>
-          <h5 style={{ margin: '0 0 12px 0', fontSize: 11, color: C.outline, fontWeight: 600, letterSpacing: '0.05em' }}>SELECTED STACK</h5>
+        <div style={{ marginBottom: 20 }}>
+          <h5 style={{ margin: '0 0 10px 0', fontSize: 11, color: '#6E6A68', fontWeight: 600, letterSpacing: '0.05em' }}>SELECTED STACK</h5>
           {preSelectedList ? (
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
               {preSelectedList.split(', ').map((tag, i) => (
-                <span key={i} style={{ background: C.surfLow, color: C.navy, padding: '4px 8px', borderRadius: 6, fontSize: 11, fontWeight: 600, border: `1px solid ${C.outlineVar}` }}>
+                <span key={i} style={{ background: '#F5EFEA', color: '#1C1B1B', padding: '4px 8px', borderRadius: 6, fontSize: 11, fontWeight: 600, border: '1px solid rgba(28,27,27,0.08)' }}>
                   {tag}
                 </span>
               ))}
             </div>
           ) : (
-            <div style={{ fontSize: 13, color: C.outline, fontStyle: 'italic' }}>Pending stack selection...</div>
+            <div style={{ fontSize: 13, color: '#6E6A68', fontStyle: 'italic' }}>Pending stack selection...</div>
           )}
         </div>
 
         {/* Apply Button */}
         <div style={{
           marginTop: 'auto',
-          paddingTop: 20,
+          paddingTop: 16,
           position: isNarrow ? 'sticky' : 'relative',
           bottom: 0,
-          background: isNarrow ? '#12141a' : 'transparent',
+          background: '#FFFFFF',
           zIndex: 3,
         }}>
           <button
+            type="button"
             onClick={handleApply}
             disabled={trackerState.completeness < 95}
             style={{
               width: '100%',
-              padding: '14px 0',
-              borderRadius: 12,
+              padding: '13px 0',
+              borderRadius: 10,
               border: 'none',
-              background: trackerState.completeness >= 95 ? `linear-gradient(135deg, ${C.green} 0%, #1b5e20 100%)` : 'rgba(255,255,255,0.05)',
-              color: trackerState.completeness >= 95 ? '#fff' : C.outline,
-              fontSize: 14,
+              background: trackerState.completeness >= 95 ? '#FF4400' : '#E7E0DC',
+              color: trackerState.completeness >= 95 ? '#FFFFFF' : '#8F8885',
+              fontSize: 13,
               fontWeight: 700,
               cursor: trackerState.completeness >= 95 ? 'pointer' : 'not-allowed',
               transition: 'all 0.2s'

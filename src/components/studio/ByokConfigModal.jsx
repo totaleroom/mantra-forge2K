@@ -1,7 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import {
   Key,
-  X,
   Check,
   AlertCircle,
   Loader2,
@@ -13,6 +12,7 @@ import {
   Sliders,
   Sparkles
 } from 'lucide-react';
+import StudioDialog from './ui/StudioDialog';
 
 export const BYOK_PRESETS = [
   {
@@ -207,43 +207,17 @@ export default function ByokConfigModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-150">
-      {/* Outside click backdrop */}
-      <div className="absolute inset-0 cursor-default" onClick={onClose} />
-
-      <div
-        onClick={(e) => e.stopPropagation()}
-        className="relative w-full max-w-xl bg-surface border border-museum-gray rounded-2xl shadow-2xl overflow-hidden flex flex-col font-sans z-10 max-h-[90vh]"
-      >
-        {/* Header */}
-        <div className="px-6 py-4 border-b border-museum-gray/60 flex items-center justify-between bg-surface-container-low/40">
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-primary/10 text-primary border border-primary/20 flex items-center justify-center shadow-xs">
-              <Key className="w-4 h-4" />
-            </div>
-            <div>
-              <h2 className="text-sm font-bold text-on-background tracking-tight flex items-center gap-2">
-                <span>BYOK / Custom AI Provider Engine</span>
-                <span className="text-[10px] px-2 py-0.5 rounded-full bg-primary/10 text-primary font-mono-code font-semibold">
-                  Live Mirror
-                </span>
-              </h2>
-              <p className="text-[11px] text-secondary">
-                Configure your own Base URL & API Key. Models will immediately reflect in Studio V2 selector.
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1 rounded-lg text-secondary hover:text-on-background hover:bg-surface-container transition-colors cursor-pointer"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-
-        {/* Content Body */}
-        <form onSubmit={handleApply} className="p-6 space-y-4 overflow-y-auto text-xs">
+    <StudioDialog
+      isOpen={isOpen}
+      onClose={onClose}
+      title="BYOK / Custom AI Provider Engine"
+      subtitle="Configure your own Base URL & API Key. Models will immediately reflect in Studio V2 selector."
+      icon={<Key className="w-4 h-4" />}
+      badge="Live Mirror"
+      maxWidth="max-w-xl"
+    >
+      {/* Content Body */}
+      <form onSubmit={handleApply} className="p-6 space-y-4 text-xs">
           {/* Quick Preset Selector */}
           <div>
             <label className="block text-[11px] font-bold text-on-background mb-1.5 flex items-center gap-1.5">
@@ -265,7 +239,7 @@ export default function ByokConfigModal({
                     }`}
                   >
                     <div className="text-[11px] truncate">{p.name}</div>
-                    <div className="text-[9px] opacity-75 font-mono-code truncate">{p.badge}</div>
+                    <div className="text-[10px] opacity-75 font-body-md truncate">{p.badge}</div>
                   </button>
                 );
               })}
@@ -350,7 +324,7 @@ export default function ByokConfigModal({
             {/* Test Connection Result */}
             {testResult && (
               <div
-                className={`p-2.5 rounded-lg text-xs font-mono-code flex items-start gap-2 ${
+                className={`p-2.5 rounded-lg text-xs font-body-md flex items-start gap-2 ${
                   testResult.success
                     ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
                     : 'bg-red-50 text-red-800 border border-red-200'
@@ -367,7 +341,7 @@ export default function ByokConfigModal({
 
             {/* Fetch Error */}
             {fetchError && (
-              <div className="p-2.5 rounded-lg text-xs font-mono-code bg-red-50 text-red-800 border border-red-200 flex items-start gap-2">
+              <div className="p-2.5 rounded-lg text-xs font-body-md bg-red-50 text-red-800 border border-red-200 flex items-start gap-2">
                 <AlertCircle className="w-3.5 h-3.5 text-red-600 shrink-0 mt-0.5" />
                 <span className="leading-relaxed">{fetchError}</span>
               </div>
@@ -430,8 +404,7 @@ export default function ByokConfigModal({
               </button>
             </div>
           </div>
-        </form>
-      </div>
-    </div>
+      </form>
+    </StudioDialog>
   );
 }

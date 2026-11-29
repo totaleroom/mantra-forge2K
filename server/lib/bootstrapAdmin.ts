@@ -6,6 +6,11 @@ import { CANONICAL_SUPERADMIN_EMAIL, SUPERADMIN_EMAILS, syncSuperadminUserRecord
  * Idempotent — safe on every server boot.
  */
 export async function ensureSuperadminBootstrapped(): Promise<void> {
+  if (process.env.AUTO_BOOTSTRAP_ADMIN !== "true") {
+    await syncAllWhitelistedSuperadmins();
+    return;
+  }
+
   const existing = await prisma.user.findUnique({
     where: { email: CANONICAL_SUPERADMIN_EMAIL },
     select: { id: true, role: true },
@@ -31,13 +36,17 @@ export async function ensureSuperadminBootstrapped(): Promise<void> {
     return;
   }
 
-  const port = Number(process.env.PORT) || 3001;
-  const base = process.env.BETTER_AUTH_URL || `http://localhost:${port}`;
+  const port = Number(process.env.PORT) || 3000;
+  const loopbackBase = `http://127.0.0.1:${port}`;
+  const originHeader = (process.env.BETTER_AUTH_URL || loopbackBase).replace(/\/$/, "");
 
   try {
-    const res = await fetch(`${base}/api/auth/sign-up/email`, {
+    const res = await fetch(`${loopbackBase}/api/auth/sign-up/email`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        Origin: originHeader,
+      },
       body: JSON.stringify({
         email: CANONICAL_SUPERADMIN_EMAIL,
         password: bootstrapPassword,

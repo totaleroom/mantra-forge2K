@@ -83,6 +83,11 @@ export async function createSandbox(blueprint, workspacePath, options = {}) {
     }
     const ttlMs = options.ttlMs || 24 * 60 * 60 * 1000; // Default: 24 Hours / 1 Day TTL
     const expiresAt = new Date(Date.now() + ttlMs).toISOString();
+    const localHealthUrl = `http://127.0.0.1:${port}`;
+    const publicBase = process.env.SANDBOX_PREVIEW_BASE_URL?.trim().replace(/\/$/, "");
+    const previewUrl = process.env.NODE_ENV !== "test" && publicBase
+        ? `${publicBase}/${port}/`
+        : localHealthUrl;
     const session = {
         id,
         blueprintId: blueprint.id,
@@ -90,7 +95,8 @@ export async function createSandbox(blueprint, workspacePath, options = {}) {
         workspacePath,
         mode,
         port,
-        previewUrl: `https://mantraroom.my.id/preview/${port}/`,
+        previewUrl,
+        localHealthUrl,
         status: "pending",
         createdAt: new Date().toISOString(),
         expiresAt,

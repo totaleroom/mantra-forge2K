@@ -5,20 +5,36 @@ import { javascript } from '@codemirror/lang-javascript';
 import { html } from '@codemirror/lang-html';
 import { css } from '@codemirror/lang-css';
 import { markdown } from '@codemirror/lang-markdown';
+import { defaultHighlightStyle, syntaxHighlighting } from '@codemirror/language';
 import { oneDark } from '@codemirror/theme-one-dark';
 
-const customTheme = EditorView.theme({
+const darkTheme = EditorView.theme({
   "&": { 
     height: "100%", 
     maxHeight: "100%",
     backgroundColor: "#1e1e1e" 
   },
   ".cm-scroller": { overflow: "auto" },
-  ".cm-content": { fontFamily: "Consolas, 'Courier New', monospace", fontSize: "12px" },
+  ".cm-content": { fontFamily: "'JetBrains Mono', Consolas, monospace", fontSize: "12px" },
   ".cm-gutters": { backgroundColor: "#1e1e1e", color: "#858585", border: "none" }
 });
 
-export default function CodeEditor({ content, filename, onChange, readOnly = false, targetLine = 0 }) {
+const lightTheme = EditorView.theme({
+  "&": {
+    height: "100%",
+    maxHeight: "100%",
+    backgroundColor: "#FFFFFF",
+    color: "#1C1B1B"
+  },
+  ".cm-scroller": { overflow: "auto" },
+  ".cm-content": { fontFamily: "'JetBrains Mono', Consolas, monospace", fontSize: "12.5px", color: "#1C1B1B" },
+  ".cm-gutters": { backgroundColor: "#F7F4F2", color: "#79747E", borderRight: "1px solid #EAE7E7" },
+  ".cm-activeLine": { backgroundColor: "rgba(255, 68, 0, 0.04)" },
+  ".cm-activeLineGutter": { backgroundColor: "rgba(255, 68, 0, 0.08)", color: "#1C1B1B" },
+  "&.cm-focused .cm-selectionBackground, ::selection": { backgroundColor: "rgba(255, 68, 0, 0.14)" }
+});
+
+export default function CodeEditor({ content, filename, onChange, readOnly = false, targetLine = 0, theme = 'dark' }) {
   const containerRef = useRef(null);
   const viewRef = useRef(null);
 
@@ -36,8 +52,9 @@ export default function CodeEditor({ content, filename, onChange, readOnly = fal
       doc: content || '',
       extensions: [
         basicSetup,
-        oneDark,
-        customTheme,
+        ...(theme === 'light'
+          ? [syntaxHighlighting(defaultHighlightStyle), lightTheme]
+          : [oneDark, darkTheme]),
         language,
         EditorState.readOnly.of(readOnly),
         EditorView.updateListener.of((update) => {
@@ -72,7 +89,7 @@ export default function CodeEditor({ content, filename, onChange, readOnly = fal
     return () => {
       view.destroy();
     };
-  }, [filename]);
+  }, [filename, theme]);
 
   // Update doc if content prop changes from outside
   useEffect(() => {

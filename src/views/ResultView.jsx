@@ -509,8 +509,10 @@ const [pendingMerge, setPendingMerge] = useState(null);
       zip.file(".cursor/mcp.json", JSON.stringify({
         mcpServers: {
           "mantra-forge": {
-            type: "sse",
-            url: `${mcpBase.replace(/\/$/, '')}/api/mcp`
+            url: `${mcpBase.replace(/\/$/, '')}/mcp`,
+            headers: {
+              Authorization: "Bearer <YOUR_MCP_TOKEN>"
+            }
           }
         }
       }, null, 2));
@@ -1624,15 +1626,15 @@ const [pendingMerge, setPendingMerge] = useState(null);
                 {connectTab === 'cursor' && (
                   <div style={{fontSize: 12, display: 'flex', flexDirection: 'column', gap: 10}}>
                     <p style={{lineHeight: 1.5}}>
-                      Cursor connects to MCP servers via SSE. You have two options to connect:
+                      Cursor connects to Mantra Forge via Streamable HTTP (/mcp) with your personal MCP token:
                     </p>
                     <div style={{background: C.surfLow, padding: 12, borderRadius: 6, border: `1px solid ${C.outlineVar}22`}}>
-                      <strong style={{color: C.navy, display: 'block', marginBottom: 4}}>Option A: Add SSE Server in Settings</strong>
-                      Navigate to <strong>Settings &rarr; Features &rarr; MCP</strong> in Cursor, click <strong>+ Add New MCP Server</strong>:
+                      <strong style={{color: C.navy, display: 'block', marginBottom: 4}}>Option A: Streamable HTTP Endpoint</strong>
+                      Add to <code>.cursor/mcp.json</code>:
                       <ul style={{paddingLeft: 20, marginTop: 4, display: 'flex', flexDirection: 'column', gap: 2}}>
                         <li><strong>Name:</strong> <code>mantra-forge</code></li>
-                        <li><strong>Type:</strong> <code>sse</code></li>
-                        <li><strong>URL:</strong> <code>{API_BASE || window.location.origin}/api/mcp</code></li>
+                        <li><strong>URL:</strong> <code>{(API_BASE || window.location.origin).replace(/\/$/, '')}/mcp</code></li>
+                        <li><strong>Header:</strong> <code>Authorization: Bearer &lt;YOUR_MCP_TOKEN&gt;</code></li>
                       </ul>
                     </div>
                     <div style={{background: C.surfLow, padding: 12, borderRadius: 6, border: `1px solid ${C.outlineVar}22`, display: 'flex', justifyContent: 'space-between', alignItems: 'center'}}>
@@ -1645,8 +1647,10 @@ const [pendingMerge, setPendingMerge] = useState(null);
                           const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify({
                             mcpServers: {
                               "mantra-forge": {
-                                type: "sse",
-                                url: `${API_BASE || window.location.origin}/api/mcp`
+                                url: `${(API_BASE || window.location.origin).replace(/\/$/, '')}/mcp`,
+                                headers: {
+                                  Authorization: "Bearer <YOUR_MCP_TOKEN>"
+                                }
                               }
                             }
                           }, null, 2));
@@ -1669,15 +1673,14 @@ const [pendingMerge, setPendingMerge] = useState(null);
                 {connectTab === 'windsurf' && (
                   <div style={{fontSize: 12, display: 'flex', flexDirection: 'column', gap: 10}}>
                     <p style={{lineHeight: 1.5}}>
-                      Windsurf supports MCP via SSE. To connect the Windsurf agent (Cascade) to Mantra Forge:
+                      Windsurf supports Streamable HTTP (/mcp). Add to <code>~/.codeium/windsurf/mcp_config.json</code>:
                     </p>
                     <div style={{background: C.surfLow, padding: 12, borderRadius: 6, border: `1px solid ${C.outlineVar}22`}}>
                       <strong style={{color: C.navy, display: 'block', marginBottom: 4}}>Configure in Windsurf IDE</strong>
-                      Navigate to <strong>Configure &rarr; MCP</strong> in Windsurf, and add:
                       <ul style={{paddingLeft: 20, marginTop: 4, display: 'flex', flexDirection: 'column', gap: 2}}>
                         <li><strong>Name:</strong> <code>mantra-forge</code></li>
-                        <li><strong>Type:</strong> <code>sse</code></li>
-                        <li><strong>URL:</strong> <code>{API_BASE || window.location.origin}/api/mcp</code></li>
+                        <li><strong>serverUrl:</strong> <code>{(API_BASE || window.location.origin).replace(/\/$/, '')}/mcp</code></li>
+                        <li><strong>Header:</strong> <code>Authorization: Bearer &lt;YOUR_MCP_TOKEN&gt;</code></li>
                       </ul>
                     </div>
                   </div>
@@ -1686,7 +1689,7 @@ const [pendingMerge, setPendingMerge] = useState(null);
                 {connectTab === 'claude' && (
                   <div style={{fontSize: 12, display: 'flex', flexDirection: 'column', gap: 10}}>
                     <p style={{lineHeight: 1.5}}>
-                      Claude Code runs in your terminal. You can connect it to Mantra Forge by adding it using the <code>claude mcp add</code> command.
+                      Claude Code runs in your terminal. Register Mantra Forge via Streamable HTTP:
                     </p>
                     <div style={{background: C.surfLow, padding: 12, borderRadius: 6, border: `1px solid ${C.outlineVar}22`}}>
                       <strong style={{color: C.navy, display: 'block', marginBottom: 4}}>Run in your terminal</strong>
@@ -1695,11 +1698,11 @@ const [pendingMerge, setPendingMerge] = useState(null);
                         background: C.white, border: `1px solid ${C.outlineVar}`, borderRadius: 6, padding: '6px 10px'
                       }}>
                         <code style={{flex: 1, color: C.orange, fontSize: 11}}>
-                          claude mcp add mantra-forge {API_BASE || window.location.origin}/api/mcp
+                          claude mcp add --transport http mantra-forge {(API_BASE || window.location.origin).replace(/\/$/, '')}/mcp --header &quot;Authorization: Bearer &lt;YOUR_MCP_TOKEN&gt;&quot;
                         </code>
                         <button
                           onClick={() => {
-                            navigator.clipboard.writeText(`claude mcp add mantra-forge ${API_BASE || window.location.origin}/api/mcp`);
+                            navigator.clipboard.writeText(`claude mcp add --transport http mantra-forge ${(API_BASE || window.location.origin).replace(/\/$/, '')}/mcp --header "Authorization: Bearer <YOUR_MCP_TOKEN>"`);
                             setConnectCopied(true);
                             setTimeout(() => setConnectCopied(false), 2000);
                           }}

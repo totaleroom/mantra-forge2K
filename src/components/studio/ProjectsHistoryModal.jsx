@@ -14,6 +14,7 @@ import {
   ArrowRight,
   CheckCircle2
 } from 'lucide-react';
+import StudioDialog from './ui/StudioDialog';
 
 export default function ProjectsHistoryModal({
   isOpen,
@@ -53,8 +54,6 @@ export default function ProjectsHistoryModal({
     }
   }, [isOpen]);
 
-  if (!isOpen) return null;
-
   const handleOpenInStudio = async (pack) => {
     try {
       setLoadingId(pack.id);
@@ -91,56 +90,48 @@ export default function ProjectsHistoryModal({
       });
       onClose();
     } catch (err) {
-      alert(`Could not open project: ${err.message}`);
+      setError(`Could not open project: ${err.message}`);
     } finally {
       setLoadingId(null);
     }
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-150">
-      <div className="w-full max-w-3xl bg-surface-container-lowest border border-museum-gray rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[85vh]">
-        {/* Header */}
-        <div className="p-4 sm:p-5 border-b border-museum-gray flex items-center justify-between bg-surface-container/30">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-center text-primary shadow-2xs">
-              <FolderGit2 className="w-5 h-5" />
-            </div>
-            <div>
-              <h2 className="text-base font-bold text-on-background font-mono-code flex items-center gap-2">
-                <span>My Projects & Workspace History</span>
-                <span className="text-xs px-2 py-0.5 rounded-full bg-primary/15 text-primary font-semibold">
-                  {packs.length} {packs.length === 1 ? 'Project' : 'Projects'}
-                </span>
-              </h2>
-              <p className="text-xs text-secondary font-mono-code">
-                Autonomous builds, generated architecture, and active sandboxes in your workspace.
-              </p>
-            </div>
-          </div>
-
+    <StudioDialog
+      isOpen={isOpen}
+      onClose={onClose}
+      title="My Projects & Workspace History"
+      subtitle="Autonomous builds, generated architecture, and active sandboxes in your workspace."
+      icon={<FolderGit2 className="w-4 h-4" />}
+      badge={`${packs.length} ${packs.length === 1 ? 'Project' : 'Projects'}`}
+      maxWidth="max-w-3xl"
+      footer={
+        <div className="flex items-center justify-between text-xs font-body-md text-secondary">
           <div className="flex items-center gap-2">
+            <span>Synced with Mantra Forge Workspace</span>
             <button
               type="button"
               onClick={fetchPacks}
               disabled={loading}
-              className="p-1.5 rounded-lg border border-museum-gray hover:bg-surface-container text-secondary hover:text-on-background transition-all cursor-pointer"
+              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-museum-gray hover:bg-surface-container text-secondary hover:text-on-background transition-colors cursor-pointer"
               title="Refresh project list"
             >
-              <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin text-primary' : ''}`} />
-            </button>
-            <button
-              type="button"
-              onClick={onClose}
-              className="p-1.5 rounded-lg border border-museum-gray hover:bg-surface-container text-secondary hover:text-on-background transition-all cursor-pointer"
-            >
-              <X className="w-4 h-4" />
+              <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin text-primary' : ''}`} />
+              <span>Refresh</span>
             </button>
           </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="min-h-[36px] px-3.5 py-1.5 rounded-xl border border-museum-gray bg-surface-container-lowest hover:bg-surface-container text-on-background font-semibold transition-colors cursor-pointer"
+          >
+            Close
+          </button>
         </div>
-
-        {/* Project List */}
-        <div className="p-4 sm:p-5 overflow-y-auto space-y-3 font-mono-code flex-1">
+      }
+    >
+      {/* Project List */}
+      <div className="p-4 sm:p-5 space-y-3 font-body-md">
           {loading && packs.length === 0 ? (
             <div className="py-12 text-center text-xs text-secondary space-y-2">
               <RefreshCw className="w-6 h-6 animate-spin mx-auto text-primary" />
@@ -261,20 +252,7 @@ export default function ProjectsHistoryModal({
               );
             })
           )}
-        </div>
-
-        {/* Footer */}
-        <div className="p-3 sm:p-4 border-t border-museum-gray bg-surface-container/20 flex items-center justify-between text-xs font-mono-code text-secondary">
-          <span>Synced with Mantra Forge Workspace</span>
-          <button
-            type="button"
-            onClick={onClose}
-            className="px-3 py-1 rounded-lg border border-museum-gray bg-surface-container hover:bg-surface-container-high text-on-background transition-colors cursor-pointer"
-          >
-            Close
-          </button>
-        </div>
       </div>
-    </div>
+    </StudioDialog>
   );
 }

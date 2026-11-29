@@ -14,6 +14,7 @@ import {
 } from '../data/authTemplates.js';
 import { buildPrismaFromEntities, buildDrizzleFromEntities, getPrimaryEntity, toPascal, toCamel, toSnake } from './prismaCodegen.js';
 import { buildProjectIR, emitSchemaMarkdown, getPrimaryEntityFromIR } from './projectIR.js';
+import { emitOpenApiSpec } from './openapiCodegen.js';
 import { buildVerticalSlice } from './verticalSliceCodegen.js';
 import { FMAP } from '../data/configConstants.js';
 
@@ -21,6 +22,7 @@ import { FMAP } from '../data/configConstants.js';
 export const SCAFFOLD_FILE_KEYS = new Set([
   'agent_handoff',
   'agent_index',
+  'openapi_yaml',
   'package_json',
   'tsconfig_json',
   'git_ignore',
@@ -940,6 +942,10 @@ export function buildDeterministicScaffold(fileKey, meta, tags, idea, phase2Outp
     case 'schema_md': {
       const ir = meta?.projectIR || buildProjectIR(meta, tags);
       return emitSchemaMarkdown(ir);
+    }
+    case 'openapi_yaml': {
+      const ir = meta?.projectIR || buildProjectIR(meta, tags);
+      return emitOpenApiSpec(ir);
     }
     case 'vite_config':
       return pickStack(meta, tags).isNext ? null : buildViteConfig(meta);

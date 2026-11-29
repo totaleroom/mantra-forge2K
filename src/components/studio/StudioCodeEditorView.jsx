@@ -2,18 +2,14 @@ import React, { useState, Suspense, lazy } from 'react';
 import {
   FileCode,
   FileText,
-  Folder,
   Check,
   Copy,
-  Save,
   Search,
   Sparkles,
-  Send,
   Wand2,
   AlertCircle,
   ChevronUp,
   ChevronDown,
-  Layers
 } from 'lucide-react';
 
 const CodeEditor = lazy(() => import('../CodeEditor'));
@@ -161,6 +157,15 @@ export default function StudioCodeEditorView({
     }
   ]);
   const [showHistory, setShowHistory] = useState(false);
+  const [prevFiles, setPrevFiles] = useState(files);
+
+  if (files !== prevFiles) {
+    setPrevFiles(files);
+    setLocalFiles(files);
+    if (files.length > 0 && !files.some((f) => f.path === activeFilePath)) {
+      setActiveFilePath(files[0].path);
+    }
+  }
 
   const activeFile = localFiles.find((f) => f.path === activeFilePath) || localFiles[0];
 
@@ -295,13 +300,13 @@ export default function StudioCodeEditorView({
       </div>
 
       {/* Main Code Editor Panel */}
-      <div className="flex-1 flex flex-col overflow-hidden bg-[#1e1e1e]">
+      <div className="flex-1 flex flex-col overflow-hidden bg-surface-container-lowest">
         {/* File Tab Header */}
-        <div className="h-9 shrink-0 bg-[#181818] border-b border-[#2d2d2d] px-3 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-mono-code text-gray-300 font-semibold flex items-center gap-1.5">
-              <FileCode className="w-3.5 h-3.5 text-primary" />
-              <span>{activeFile?.path}</span>
+        <div className="h-10 shrink-0 bg-surface-container/60 border-b border-museum-gray px-3 flex items-center justify-between">
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="text-xs font-mono-code text-on-background font-semibold flex items-center gap-1.5 truncate">
+              <FileCode className="w-3.5 h-3.5 text-primary shrink-0" />
+              <span className="truncate">{activeFile?.path}</span>
             </span>
           </div>
 
@@ -309,20 +314,20 @@ export default function StudioCodeEditorView({
             <button
               type="button"
               onClick={handleCopyContent}
-              className="flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-mono-code text-gray-300 hover:text-white bg-[#252525] hover:bg-[#333] transition-colors cursor-pointer"
+              className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-body-md font-medium text-secondary hover:text-on-background bg-surface-container-lowest border border-museum-gray hover:bg-surface-container transition-colors cursor-pointer"
               title="Copy file content"
             >
-              {copied ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
+              {copied ? <Check className="w-3.5 h-3.5 text-emerald-700" /> : <Copy className="w-3.5 h-3.5" />}
               <span>{copied ? 'Copied' : 'Copy'}</span>
             </button>
           </div>
         </div>
 
         {/* Editor Area */}
-        <div className="flex-1 overflow-hidden relative">
+        <div className="flex-1 overflow-hidden relative bg-surface-container-lowest">
           <Suspense
             fallback={
-              <div className="p-4 text-xs font-mono-code text-gray-400">
+              <div className="p-4 text-xs font-mono-code text-secondary">
                 Loading editor...
               </div>
             }
@@ -331,43 +336,37 @@ export default function StudioCodeEditorView({
               content={activeFile?.content || ''}
               filename={activeFile?.path}
               onChange={handleContentChange}
+              theme="light"
             />
           </Suspense>
         </div>
 
         {/* Bottom Multi-Turn Chat-to-Patch Dock */}
-        <div className="shrink-0 border-t border-[#2d2d2d] bg-[#141414] p-2.5 space-y-2">
+        <div className="shrink-0 border-t border-museum-gray bg-surface-container/50 p-2.5 space-y-2">
           {/* Quick preset chips */}
-          <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none pb-0.5 text-[10px] font-mono-code">
-            <span className="text-gray-400 font-semibold shrink-0 flex items-center gap-1">
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 text-[11px] font-body-md">
+            <span className="text-secondary font-semibold shrink-0 flex items-center gap-1">
               <Wand2 className="w-3 h-3 text-primary" />
               Patch Presets:
             </span>
             <button
               type="button"
               onClick={() => handleExecutePatch('Tambahkan model WebhookLog di schema.prisma dan route POST /api/webhooks')}
-              className="px-2 py-0.5 rounded-md bg-[#222] hover:bg-[#333] text-gray-300 border border-[#333] hover:border-primary/40 transition-colors shrink-0 cursor-pointer"
+              className="px-2 py-0.5 rounded-md bg-surface-container-lowest hover:bg-surface-container text-on-background border border-museum-gray hover:border-primary/40 transition-colors shrink-0 cursor-pointer"
             >
               + Webhook Model & Route
             </button>
             <button
               type="button"
               onClick={() => handleExecutePatch('Tambahkan model AuditLog dengan timestamp dan actor di schema.prisma')}
-              className="px-2 py-0.5 rounded-md bg-[#222] hover:bg-[#333] text-gray-300 border border-[#333] hover:border-primary/40 transition-colors shrink-0 cursor-pointer"
+              className="px-2 py-0.5 rounded-md bg-surface-container-lowest hover:bg-surface-container text-on-background border border-museum-gray hover:border-primary/40 transition-colors shrink-0 cursor-pointer"
             >
               + Prisma AuditLog
             </button>
             <button
               type="button"
-              onClick={() => handleExecutePatch('Ubah tema styling di App.jsx menjadi Dark Theme')}
-              className="px-2 py-0.5 rounded-md bg-[#222] hover:bg-[#333] text-gray-300 border border-[#333] hover:border-primary/40 transition-colors shrink-0 cursor-pointer"
-            >
-              + Dark Theme Tokens
-            </button>
-            <button
-              type="button"
               onClick={() => handleExecutePatch('Tambahkan file src/components/DashboardMetrics.jsx')}
-              className="px-2 py-0.5 rounded-md bg-[#222] hover:bg-[#333] text-gray-300 border border-[#333] hover:border-primary/40 transition-colors shrink-0 cursor-pointer"
+              className="px-2 py-0.5 rounded-md bg-surface-container-lowest hover:bg-surface-container text-on-background border border-museum-gray hover:border-primary/40 transition-colors shrink-0 cursor-pointer"
             >
               + New Metrics Component
             </button>
@@ -376,24 +375,25 @@ export default function StudioCodeEditorView({
           {/* Feedback banner */}
           {patchFeedback && (
             <div
-              className={`p-2 rounded-lg text-xs font-mono-code flex items-center justify-between ${
+              className={`p-2 rounded-lg text-xs font-body-md flex items-center justify-between ${
                 patchFeedback.type === 'success'
-                  ? 'bg-emerald-950/60 border border-emerald-800 text-emerald-300'
-                  : 'bg-red-950/60 border border-red-800 text-red-300'
+                  ? 'bg-emerald-50 border border-emerald-200 text-emerald-800'
+                  : 'bg-rose-50 border border-rose-200 text-rose-800'
               }`}
             >
               <div className="flex items-center gap-1.5 truncate">
                 {patchFeedback.type === 'success' ? (
-                  <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                  <Check className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
                 ) : (
-                  <AlertCircle className="w-3.5 h-3.5 text-red-400 shrink-0" />
+                  <AlertCircle className="w-3.5 h-3.5 text-rose-700 shrink-0" />
                 )}
                 <span className="truncate">{patchFeedback.message}</span>
               </div>
               <button
                 type="button"
                 onClick={() => setPatchFeedback(null)}
-                className="text-[10px] text-gray-400 hover:text-white px-1"
+                className="text-xs text-secondary hover:text-on-background px-1 cursor-pointer"
+                aria-label="Tutup pesan"
               >
                 ✕
               </button>
@@ -402,13 +402,13 @@ export default function StudioCodeEditorView({
 
           {/* Chat Turn History (Collapsible) */}
           {showHistory && (
-            <div className="max-h-32 overflow-y-auto space-y-1.5 p-2 rounded-lg bg-[#1c1c1c] border border-[#2e2e2e] text-xs font-mono-code">
+            <div className="max-h-32 overflow-y-auto space-y-1.5 p-2 rounded-lg bg-surface-container-lowest border border-museum-gray text-xs font-body-md product-scroll">
               {chatHistory.map((msg, i) => (
                 <div key={i} className="flex gap-2 leading-relaxed">
-                  <span className={`font-bold shrink-0 ${msg.role === 'user' ? 'text-primary' : 'text-emerald-400'}`}>
+                  <span className={`font-semibold shrink-0 ${msg.role === 'user' ? 'text-primary' : 'text-emerald-700'}`}>
                     {msg.role === 'user' ? 'User:' : 'Agent:'}
                   </span>
-                  <span className="text-gray-300">{msg.text}</span>
+                  <span className="text-on-background">{msg.text}</span>
                 </div>
               ))}
             </div>
@@ -427,13 +427,14 @@ export default function StudioCodeEditorView({
                 type="text"
                 value={patchInstruction}
                 onChange={(e) => setPatchInstruction(e.target.value)}
-                placeholder="Ask agent to patch files (e.g. 'Add WebhookLog model', 'Add dark mode to App.jsx')..."
-                className="w-full bg-[#1e1e1e] border border-[#333] focus:border-primary rounded-xl pl-3 pr-8 py-2 text-xs font-mono-code text-gray-200 outline-none placeholder:text-gray-500"
+                placeholder="Minta agent patch file (misal: 'Add WebhookLog model')..."
+                className="w-full bg-surface-container-lowest border border-museum-gray focus:border-primary rounded-xl pl-3 pr-8 py-2 text-base sm:text-xs font-body-md text-on-background outline-none placeholder:text-secondary/60"
               />
               <button
                 type="button"
                 onClick={() => setShowHistory(!showHistory)}
-                className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-200 p-0.5"
+                aria-label="Toggle riwayat patch"
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-secondary hover:text-on-background p-0.5 cursor-pointer"
                 title="Toggle Turn History"
               >
                 {showHistory ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronUp className="w-3.5 h-3.5" />}
@@ -443,7 +444,7 @@ export default function StudioCodeEditorView({
             <button
               type="submit"
               disabled={patchLoading || !patchInstruction.trim()}
-              className="px-3.5 py-2 rounded-xl bg-primary hover:bg-primary-accent text-white text-xs font-mono-code font-bold transition-all shadow-sm active:scale-[0.98] disabled:opacity-40 cursor-pointer flex items-center gap-1.5 shrink-0"
+              className="min-h-[36px] px-3.5 py-2 rounded-xl bg-primary hover:bg-primary-accent text-white text-xs font-body-md font-semibold transition-colors shadow-sm disabled:opacity-40 cursor-pointer flex items-center gap-1.5 shrink-0"
             >
               <Sparkles className="w-3.5 h-3.5" />
               <span>{patchLoading ? 'Patching...' : 'Patch'}</span>

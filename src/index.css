@@ -13,26 +13,34 @@
   --color-surface: #fcf9f8;
   --color-surface-container: #f0eded;
   --color-surface-container-lowest: #ffffff;
+  --color-surface-container-high: #e9e4e1;
   --color-museum-gray: #eae7e7;
   --color-liquid-chrome: #eae7e7;
   --color-ambient-glow: rgba(255, 68, 0, 0.08);
   --color-error: #ea4335;
+  --color-error-text: #b91c1c;
   --color-error-container: rgba(234, 67, 53, 0.08);
   --color-success: #34a853;
+  --color-success-text: #15803d;
   --color-success-container: rgba(52, 168, 83, 0.12);
   --color-warning: #b45309;
+  --color-warning-text: #9a3412;
+  --color-info-text: #1d4ed8;
+  --color-purple-text: #6d28d9;
   --color-primary-container: rgba(255, 68, 0, 0.08);
   --color-on-surface: #1c1b1b;
   --color-on-surface-variant: #444748;
   --color-outline: #79747e;
   --color-outline-variant: #cac4d0;
   
-  --font-display-xl: "Hanken Grotesk", sans-serif;
-  --font-headline-lg: "Hanken Grotesk", sans-serif;
-  --font-body-md: "Inter", sans-serif;
-  --font-body-sm: "Inter", sans-serif;
-  --font-mono-code: "JetBrains Mono", monospace;
-  --font-label-caps: "JetBrains Mono", monospace;
+  --font-sans: "Inter", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+  --font-display-xl: "Plus Jakarta Sans", "Inter", sans-serif;
+  --font-headline-lg: "Plus Jakarta Sans", "Inter", sans-serif;
+  --font-body-md: "Inter", system-ui, sans-serif;
+  --font-body-sm: "Inter", system-ui, sans-serif;
+  --font-mono-code: "JetBrains Mono", ui-monospace, monospace;
+  --font-label-caps: "Inter", system-ui, sans-serif;
   
   --spacing-element-gap: 24px;
   --spacing-gutter-grid: 24px;
@@ -90,6 +98,10 @@
 .artifact-scroll::-webkit-scrollbar-thumb {
   background: #E2E2E2;
   border-radius: 9999px;
+}
+
+:root {
+  color-scheme: light;
 }
 
 body {
@@ -163,25 +175,51 @@ body {
 }
 
 /* Neutral panel scrollbar (calm; accent reserved for CTAs) */
-.orange-scroll::-webkit-scrollbar,
-.product-scroll::-webkit-scrollbar {
-  width: 5px;
-  height: 5px;
-}
-.orange-scroll::-webkit-scrollbar-track,
-.product-scroll::-webkit-scrollbar-track {
-  background: transparent;
-}
-.orange-scroll::-webkit-scrollbar-thumb,
-.product-scroll::-webkit-scrollbar-thumb {
-  background: var(--color-outline-variant, #cac4d0);
-  border-radius: 9999px;
-}
-.orange-scroll::-webkit-scrollbar-thumb:hover,
-.product-scroll::-webkit-scrollbar-thumb:hover {
-  background: var(--color-outline, #79747e);
+.orange-scroll,
+.product-scroll {
+  scrollbar-color: var(--color-outline-variant, #cac4d0) transparent;
 }
 
+@supports not (scrollbar-color: auto) {
+  .orange-scroll::-webkit-scrollbar,
+  .product-scroll::-webkit-scrollbar {
+    width: 5px;
+    height: 5px;
+  }
+  .orange-scroll::-webkit-scrollbar-track,
+  .product-scroll::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  .orange-scroll::-webkit-scrollbar-thumb,
+  .product-scroll::-webkit-scrollbar-thumb {
+    background: var(--color-outline-variant, #cac4d0);
+    border-radius: 9999px;
+  }
+  .orange-scroll::-webkit-scrollbar-thumb:hover,
+  .product-scroll::-webkit-scrollbar-thumb:hover {
+    background: var(--color-outline, #79747e);
+  }
+}
 
+/* Native accessible modal dialog */
+dialog.studio-dialog:modal {
+  overscroll-behavior: contain;
+  margin: auto;
+}
 
+dialog.studio-dialog::backdrop {
+  background: rgba(28, 27, 27, 0.36);
+  backdrop-filter: blur(6px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .aurora-active,
+  .aurora-glow-overlay,
+  .ai-pill-glow,
+  .forge-tag-pill--ai-hint {
+    animation: none !important;
+  }
+}
 

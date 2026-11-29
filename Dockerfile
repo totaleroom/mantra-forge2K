@@ -37,13 +37,21 @@ ENV PORT=3000
 COPY package*.json ./
 RUN npm install --omit=dev --legacy-peer-deps --ignore-scripts
 
-# Copy built artifacts & required config
+# Copy built artifacts, Prisma CLI + client, and required config
 COPY --from=builder /app/node_modules/.prisma ./node_modules/.prisma
 COPY --from=builder /app/node_modules/@prisma ./node_modules/@prisma
+COPY --from=builder /app/node_modules/prisma ./node_modules/prisma
+COPY --from=builder /app/node_modules/.bin/prisma ./node_modules/.bin/prisma
 COPY --from=builder /app/prisma ./prisma
 COPY --from=builder /app/dist ./dist
 COPY --from=builder /app/dist-server ./dist-server
 COPY --from=builder /app/config ./config
+COPY --from=builder /app/scripts/docker-entrypoint.sh ./scripts/docker-entrypoint.sh
+
+RUN mkdir -p /app/data && chmod +x /app/scripts/docker-entrypoint.sh
+
+ENV DATABASE_URL="file:/app/data/mantra.db?connection_limit=8&socket_timeout=10000"
+ENV AUTO_BOOTSTRAP_ADMIN="false"
 
 # Health check for Docker & orchestration platforms
 HEALTHCHECK --interval=30s --timeout=5s --retries=3 \
@@ -51,5 +59,5 @@ HEALTHCHECK --interval=30s --timeout=5s --retries=3 \
 
 EXPOSE 3000
 
-# Run compiled JavaScript (not tsx)
-CMD ["node", "dist-server/server/index.js"]
+# Initialize SQLite schema and run compiled JavaScript server
+ENTRYPOINT ["/app/scripts/docker-entrypoint.sh"]

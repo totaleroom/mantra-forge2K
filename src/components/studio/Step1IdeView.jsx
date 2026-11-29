@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useRef } from 'react';
 import {
   Sparkles,
   ArrowRight,
@@ -6,14 +6,9 @@ import {
   MicOff,
   Box,
   Layers,
-  Database,
-  Shield,
   Zap,
   Code2,
-  FolderGit2,
-  HelpCircle,
   Clock,
-  ChevronRight
 } from 'lucide-react';
 
 export const STARTER_ARCHETYPES = [
@@ -27,27 +22,24 @@ export const STARTER_ARCHETYPES = [
 export default function Step1IdeView({
   prompt = '',
   setPrompt,
-  detectedArchetype = 'Standard Fullstack',
   onSelectArchetype,
   onOpenTemplates,
   onOpenProjects,
   projectsCount = 0,
   onProceedToSocratic,
   isGenerating = false,
+  onNotify,
 }) {
-  const [charCount, setCharCount] = useState(prompt.length);
+  const charCount = prompt.length;
   const [selectedArch, setSelectedArch] = useState('saas');
   const [isListening, setIsListening] = useState(false);
   const textareaRef = useRef(null);
 
-  useEffect(() => {
-    setCharCount(prompt.length);
-  }, [prompt]);
+  const activeArchetype = STARTER_ARCHETYPES.find((a) => a.id === selectedArch) || STARTER_ARCHETYPES[0];
 
-  // Speech Recognition fallback (Web Speech API)
   const toggleSpeechRecognition = () => {
     if (!('webkitSpeechRecognition' in window) && !('SpeechRecognition' in window)) {
-      alert('Browser kamu belum mendukung Speech Recognition. Silakan ketik langsung ide aplikasimu.');
+      onNotify?.('Browser kamu belum mendukung Speech Recognition. Silakan ketik langsung ide aplikasimu.', 'warning');
       return;
     }
 
@@ -74,145 +66,156 @@ export default function Step1IdeView({
       };
 
       recognition.start();
-    } catch (e) {
+    } catch {
       setIsListening(false);
     }
   };
 
-  const handleSelectSample = (arch) => {
+  const handleSelectArchetype = (arch) => {
     setSelectedArch(arch.id);
     onSelectArchetype?.(arch.label);
-    if (!prompt.trim() || prompt.length < 30) {
+    if (!prompt.trim()) {
       setPrompt(arch.sample);
     }
   };
 
   const isValid = prompt.trim().length >= 20;
 
+  const handleTextareaKeyDown = (e) => {
+    if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && isValid && !isGenerating) {
+      e.preventDefault();
+      onProceedToSocratic?.();
+    }
+  };
+
   return (
-    <div className="flex-1 w-full flex flex-col items-center justify-center px-4 py-8 sm:py-12 max-w-4xl mx-auto overflow-y-auto">
+    <div className="flex-1 w-full flex flex-col items-center justify-center px-4 py-8 sm:py-12 max-w-4xl mx-auto overflow-y-auto product-scroll">
       {/* Center Hero Heading */}
-      <div className="text-center space-y-3 mb-8 max-w-xl">
-        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-primary/10 border border-primary/20 text-primary text-xs font-mono-code font-bold">
+      <div className="text-center space-y-2.5 mb-7 max-w-xl">
+        <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-primary/10 border border-primary/20 text-primary text-xs font-body-md font-semibold">
           <Sparkles className="w-3.5 h-3.5" />
-          <span>TAHAP 1 — KLASIFIKASI INTENT</span>
+          <span>Tahap 1 • Ide</span>
         </div>
-        <h1 className="text-3xl sm:text-5xl font-extrabold tracking-tight text-on-background font-display-xl">
+        <h1 className="text-3xl sm:text-5xl font-bold tracking-tight text-on-background font-display-xl">
           Mau bikin aplikasi apa?
         </h1>
-        <p className="text-sm sm:text-base text-secondary font-mono-code">
-          Tulis ide aplikasimu secara bebas. Sistem akan membedah kebutuhan arsitektur lewat Socratic Grill dan membuat mockup interaktif di InstaBox.
+        <p className="text-sm sm:text-base text-secondary font-body-md leading-relaxed">
+          Tulis ide aplikasi Anda. Sistem akan menyusun spesifikasi dan mockup interaktif.
         </p>
       </div>
 
       {/* Main Textarea Container Card */}
-      <div className="w-full bg-surface-container-lowest border border-museum-gray rounded-2xl shadow-xl p-4 sm:p-6 space-y-4 focus-within:border-primary/50 transition-all">
+      <div className="w-full bg-surface-container-lowest border border-museum-gray rounded-2xl shadow-lg p-4 sm:p-6 space-y-4 focus-within:border-primary/60 transition-colors">
         {/* Archetype Quick Pills */}
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-2 scrollbar-none">
-          <span className="text-[11px] font-mono-code text-secondary shrink-0 mr-1 font-semibold uppercase">Pola:</span>
-          {STARTER_ARCHETYPES.map((arch) => {
-            const isPicked = selectedArch === arch.id;
-            return (
-              <button
-                key={arch.id}
-                type="button"
-                onClick={() => handleSelectSample(arch)}
-                className={`flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-mono-code whitespace-nowrap transition-all cursor-pointer ${
-                  isPicked
-                    ? 'bg-primary text-white font-bold shadow-2xs'
-                    : 'bg-surface-container border border-museum-gray text-secondary hover:text-on-background hover:bg-surface-container-high'
-                }`}
-              >
-                <span>{arch.label}</span>
-              </button>
-            );
-          })}
+        <div className="flex items-center justify-between gap-2 flex-wrap border-b border-museum-gray/60 pb-3">
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+            <span className="text-xs font-body-md text-secondary shrink-0 mr-1 font-medium">Pola:</span>
+            {STARTER_ARCHETYPES.map((arch) => {
+              const isPicked = selectedArch === arch.id;
+              return (
+                <button
+                  key={arch.id}
+                  type="button"
+                  onClick={() => handleSelectArchetype(arch)}
+                  className={`flex items-center gap-1.5 min-h-[34px] px-3 py-1 rounded-lg text-xs font-body-md font-medium whitespace-nowrap transition-colors cursor-pointer ${
+                    isPicked
+                      ? 'bg-primary text-white shadow-2xs'
+                      : 'bg-surface-container border border-museum-gray text-secondary hover:text-on-background hover:bg-surface-container-high'
+                  }`}
+                >
+                  <span>{arch.label}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setPrompt(activeArchetype.sample)}
+            className="text-xs font-body-md font-medium text-primary hover:underline cursor-pointer shrink-0"
+          >
+            Isi contoh {activeArchetype.label}
+          </button>
         </div>
 
-        {/* Textarea Field */}
+        {/* Textarea Field (16px to prevent mobile iOS zoom) */}
         <div className="relative">
           <textarea
             ref={textareaRef}
             rows={5}
             value={prompt}
             onChange={(e) => setPrompt(e.target.value)}
+            onKeyDown={handleTextareaKeyDown}
+            aria-label="Deskripsi ide aplikasi"
             placeholder='Contoh: "Aplikasi multi-tenant SaaS untuk manajemen invoice dan reimbursement karyawan, ada verifikasi dokumen otomatis, pembayaran Midtrans, dan bot reminder WhatsApp..."'
-            className="w-full bg-transparent resize-none outline-none text-sm sm:text-base text-on-background placeholder:text-secondary/50 font-mono-code leading-relaxed"
+            className="w-full bg-transparent resize-none outline-none text-base text-on-background placeholder:text-secondary/60 font-body-md leading-relaxed"
           />
         </div>
 
-        {/* Bottom Bar: Character count, Voice button, Template picker & Proceed button */}
+        {/* Bottom Bar */}
         <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-museum-gray/60">
-          <div className="flex items-center gap-2">
-            {/* Voice Input */}
+          <div className="flex items-center gap-2 flex-wrap">
             <button
               type="button"
               onClick={toggleSpeechRecognition}
-              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-mono-code transition-all cursor-pointer border ${
+              className={`flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 rounded-xl text-xs font-body-md font-medium transition-colors cursor-pointer border ${
                 isListening
-                  ? 'bg-rose-500/10 text-rose-500 border-rose-500/30 animate-pulse font-bold'
+                  ? 'bg-rose-50 text-rose-700 border-rose-300 animate-pulse'
                   : 'bg-surface-container border-museum-gray text-secondary hover:text-on-background'
               }`}
               title="Input ide lewat suara (Bahasa Indonesia)"
             >
-              {isListening ? <MicOff className="w-3.5 h-3.5 text-rose-500" /> : <Mic className="w-3.5 h-3.5" />}
+              {isListening ? <MicOff className="w-3.5 h-3.5 text-rose-700" /> : <Mic className="w-3.5 h-3.5" />}
               <span className="hidden sm:inline">{isListening ? 'Mendengarkan...' : 'Suara'}</span>
             </button>
 
-            {/* Template Selector Button */}
             <button
               type="button"
               onClick={onOpenTemplates}
-              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-mono-code bg-surface-container border border-museum-gray text-secondary hover:text-on-background hover:border-black/40 transition-all cursor-pointer"
+              className="flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 rounded-xl text-xs font-body-md font-medium bg-surface-container border border-museum-gray text-secondary hover:text-on-background hover:border-on-background/40 transition-colors cursor-pointer"
             >
               <Box className="w-3.5 h-3.5 text-primary" />
               <span>Pilih Template</span>
             </button>
 
-            {/* Character Indicator */}
             <span
               className={`text-xs font-mono-code tabular-nums ml-1 ${
-                charCount > 0 && charCount < 20 ? 'text-rose-400 font-semibold' : 'text-secondary/70'
+                charCount > 0 && charCount < 20 ? 'text-rose-700 font-semibold' : 'text-secondary'
               }`}
             >
               {charCount > 0 && charCount < 20 ? `Minimal 20 karakter (${charCount}/20)` : `${charCount} karakter`}
             </span>
           </div>
 
-          {/* Action: Lanjut ke Socratic Grill */}
           <button
             type="button"
             disabled={!isValid || isGenerating}
             onClick={onProceedToSocratic}
-            className={`flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs sm:text-sm font-mono-code font-bold transition-all shadow-md cursor-pointer ${
+            className={`flex items-center gap-2 min-h-[40px] px-5 py-2 rounded-xl text-xs sm:text-sm font-body-md font-semibold transition-colors shadow-sm cursor-pointer ${
               isValid && !isGenerating
-                ? 'bg-primary text-white hover:bg-primary/90 hover:scale-[1.02] active:scale-[0.98]'
-                : 'bg-museum-gray/50 text-secondary/60 cursor-not-allowed opacity-60'
+                ? 'bg-primary text-white hover:bg-primary-accent'
+                : 'bg-museum-gray text-secondary cursor-not-allowed opacity-70'
             }`}
           >
-            <span>Lanjut ke Socratic Grill</span>
+            <span>{isGenerating ? 'Memproses...' : 'Lanjut ke Socratic Grill'}</span>
             <ArrowRight className="w-4 h-4" />
           </button>
         </div>
       </div>
 
-      {/* Footer Helper / Previous Projects Drawer */}
-      <div className="mt-6 flex flex-wrap items-center justify-center gap-4 text-xs font-mono-code text-secondary">
-        {projectsCount > 0 && (
+      {/* Footer Helper */}
+      {projectsCount > 0 && (
+        <div className="mt-5 flex items-center justify-center text-xs font-body-md text-secondary">
           <button
             type="button"
             onClick={onOpenProjects}
-            className="flex items-center gap-1.5 text-primary hover:underline cursor-pointer"
+            className="flex items-center gap-1.5 text-primary font-medium hover:underline cursor-pointer"
           >
             <Clock className="w-3.5 h-3.5" />
             <span>Lihat {projectsCount} proyek sebelumnya</span>
           </button>
-        )}
-        <span className="hidden sm:inline">•</span>
-        <span className="text-secondary/70">
-          Privasi kode: Zero Code Upload (Metadata & ringkasan saja)
-        </span>
-      </div>
+        </div>
+      )}
     </div>
   );
 }

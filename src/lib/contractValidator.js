@@ -1,20 +1,51 @@
 /**
- * P2.1 — Cross-file entity contract validation.
- * Ensures schema, API conventions, and design tokens reference the same domain entities.
+ * P2.1 / Phase 3 — Strict cross-file entity contract validation.
+ * Ensures Schema <-> API <-> UI reference the same domain entities with singular/plural normalization.
  */
 
-function normalizeEntity(name) {
-  return String(name || '')
+const IGNORED_API_SEGMENTS = new Set([
+  'health',
+  'auth',
+  'v1',
+  'v2',
+  'session',
+  'webhook',
+  'webhooks',
+  'metrics',
+  'status',
+  'openapi',
+]);
+
+export function singularize(raw = '') {
+  const word = String(raw || '').toLowerCase();
+  if (word.length > 3 && /ies$/.test(word)) {
+    return `${word.slice(0, -3)}y`;
+  }
+  if (word.length > 4 && /(?:ches|shes|xes|zes|ses)$/.test(word)) {
+    return word.slice(0, -2);
+  }
+  if (word.length > 3 && /s$/.test(word) && !/(?:ss|us|is)$/.test(word)) {
+    return word.slice(0, -1);
+  }
+  return word;
+}
+
+export function normalizeEntity(name) {
+  const cleaned = String(name || '')
     .replace(/[^a-zA-Z0-9]/g, '')
     .toLowerCase();
+  return singularize(cleaned);
 }
 
 function entitiesFromMeta(meta = {}) {
   const raw = meta.entities || [];
-  return raw
-    .map((e) => (typeof e === 'object' ? e.name : e))
-    .filter(Boolean)
-    .map(normalizeEntity);
+  return [...new Set(
+    raw
+      .map((e) => (typeof e === 'object' ? e.name : e))
+      .filter(Boolean)
+      .map(normalizeEntity)
+      .filter((n) => n.length > 2),
+  )];
 }
 
 function extractSchemaEntities(content = '') {
@@ -26,7 +57,7 @@ function extractSchemaEntities(content = '') {
   }
   for (const match of text.matchAll(/##\s+(\w+)/g)) {
     const name = match[1];
-    if (/^(table|entity|model|fields|indexes)$/i.test(name)) continue;
+    if (/^(table|entity|model|fields|indexes|relations|extensions|agent)$/i.test(name)) continue;
     found.add(normalizeEntity(name));
   }
   for (const match of text.matchAll(/\|\s*(\w+)\s*\|/g)) {
@@ -39,18 +70,35 @@ function extractSchemaEntities(content = '') {
   return [...found].filter((n) => n.length > 2);
 }
 
-function extractApiEntities(content = '') {
+function extractApiEntities(files = {}) {
   const found = new Set();
-  const text = String(content);
+  const sources = [
+    files.api_conventions || '',
+    files.openapi_yaml || '',
+    files.server_routes_resource || '',
+  ].filter(Boolean);
 
-  for (const match of text.matchAll(/\/api\/([a-z][\w-]*)/gi)) {
-    const segment = match[1].split('/')[0];
-    if (!['health', 'auth', 'v1', 'v2'].includes(segment.toLowerCase())) {
-      found.add(normalizeEntity(segment));
+  for (const src of sources) {
+    const text = String(src);
+    for (const match of text.matchAll(/\/api\/([a-z][\w-]*)/gi)) {
+      const seg = match[1].split('/')[0];
+      if (!IGNORED_API_SEGMENTS.has(seg.toLowerCase())) {
+        found.add(normalizeEntity(seg));
+      }
     }
-  }
-  for (const match of text.matchAll(/\b(\w+)(?:Controller|Service|Repository|Router)\b/g)) {
-    found.add(normalizeEntity(match[1]));
+    // OpenAPI top-level path entries like `  /tasks:` or `  /tasks/{id}:`
+    for (const match of text.matchAll(/^\s{2}\/([a-z][\w-]*)(?:\/\{[^}]+\})?:/gm)) {
+      const seg = match[1];
+      if (!IGNORED_API_SEGMENTS.has(seg.toLowerCase())) {
+        found.add(normalizeEntity(seg));
+      }
+    }
+    for (const match of text.matchAll(/\bprisma\.([a-z]\w*)\b/g)) {
+      found.add(normalizeEntity(match[1]));
+    }
+    for (const match of text.matchAll(/\b(\w+)(?:Controller|Service|Repository|Router)\b/g)) {
+      found.add(normalizeEntity(match[1]));
+    }
   }
 
   return [...found].filter((n) => n.length > 2);
@@ -68,6 +116,38 @@ function extractDesignEntities(content = '') {
   }
 
   return [...found].filter((n) => n.length > 2);
+}
+
+function extractUiContract(files = {}) {
+  const entities = new Set();
+  const apiRoutes = new Set();
+  const uiSources = [
+    files.src_resource_list || '',
+    files.src_app || '',
+    files.app_page || '',
+    files.bo_03 || '',
+  ].filter(Boolean);
+
+  for (const src of uiSources) {
+    const text = String(src);
+    for (const match of text.matchAll(/\/api\/([a-z][\w-]*)/gi)) {
+      const seg = match[1].split('/')[0];
+      if (!IGNORED_API_SEGMENTS.has(seg.toLowerCase())) {
+        const norm = normalizeEntity(seg);
+        if (norm.length > 2) apiRoutes.add(norm);
+      }
+    }
+    for (const match of text.matchAll(/\b([A-Z][a-zA-Z0-9]+)(?:List|Page|Card|Table|Form|View)\b/g)) {
+      const norm = normalizeEntity(match[1]);
+      if (norm.length > 2) entities.add(norm);
+    }
+  }
+
+  return {
+    uiEntities: [...entities],
+    uiApiRoutes: [...apiRoutes],
+    designEntities: extractDesignEntities(files.design_tokens || ''),
+  };
 }
 
 function overlap(a, b) {
@@ -88,32 +168,59 @@ export function validateEntityContract(files = {}, meta = {}) {
   }
 
   const schemaContent = files.schema_md || files.prisma_schema || '';
-  const apiContent = files.api_conventions || '';
-  const designContent = files.design_tokens || '';
+  const hasApiSource = Boolean(files.api_conventions || files.openapi_yaml || files.server_routes_resource);
 
-  if (!schemaContent && !apiContent) {
+  if (!schemaContent && !hasApiSource) {
     return { valid: true, detail: 'Insufficient files for contract check', skipped: true, mismatches: [] };
   }
 
   const schemaEntities = extractSchemaEntities(schemaContent);
-  const apiEntities = extractApiEntities(apiContent);
-  const designEntities = extractDesignEntities(designContent);
+  const apiEntities = extractApiEntities(files);
+  const { uiEntities, uiApiRoutes, designEntities } = extractUiContract(files);
 
   const mismatches = [];
 
+  // 1. Schema <-> Blueprint
   const schemaVsBlueprint = blueprintEntities.filter((e) => !schemaEntities.includes(e));
   if (schemaVsBlueprint.length && schemaEntities.length) {
     mismatches.push(`Schema missing blueprint entities: ${schemaVsBlueprint.join(', ')}`);
   }
 
-  const apiVsSchema = overlap(apiEntities, schemaEntities);
-  if (apiEntities.length && schemaEntities.length && apiVsSchema.length === 0) {
-    mismatches.push('API routes do not reference any schema entity names');
+  // 2. API <-> Schema / Blueprint
+  if (apiEntities.length && schemaEntities.length) {
+    const apiVsSchema = overlap(apiEntities, schemaEntities);
+    if (apiVsSchema.length === 0) {
+      mismatches.push('API routes do not reference any schema entity names');
+    } else if (files.openapi_yaml || files.api_conventions) {
+      const covered = overlap(blueprintEntities, apiEntities);
+      if (blueprintEntities.length >= 2 && covered.length / blueprintEntities.length < 0.5) {
+        const missing = blueprintEntities.filter((e) => !apiEntities.includes(e));
+        mismatches.push(`API spec omits majority of blueprint entities: ${missing.join(', ')}`);
+      }
+    }
   }
 
-  const designVsBlueprint = blueprintEntities.filter((e) => designEntities.length && !designEntities.includes(e));
-  if (designVsBlueprint.length && designEntities.length > 2) {
-    mismatches.push(`Design tokens may omit entities: ${designVsBlueprint.slice(0, 3).join(', ')}`);
+  // 3. UI <-> Schema / API
+  if (uiApiRoutes.length) {
+    const knownBackend = new Set([...schemaEntities, ...apiEntities, ...blueprintEntities]);
+    const orphanUiRoutes = uiApiRoutes.filter((r) => !knownBackend.has(r));
+    if (orphanUiRoutes.length) {
+      mismatches.push(`UI calls undefined entity route(s): ${orphanUiRoutes.join(', ')}`);
+    }
+  }
+
+  if (uiEntities.length && schemaEntities.length) {
+    const uiVsSchema = overlap(uiEntities, [...schemaEntities, ...blueprintEntities]);
+    if (uiVsSchema.length === 0 && uiApiRoutes.length === 0) {
+      mismatches.push('UI components do not reference any schema or blueprint entities');
+    }
+  }
+
+  if (designEntities.length > 0) {
+    const designOverlap = overlap(designEntities, blueprintEntities);
+    if (designOverlap.length === 0) {
+      mismatches.push(`Design tokens do not match blueprint entities (${blueprintEntities.join(', ')})`);
+    }
   }
 
   if (mismatches.length === 0) {
@@ -125,7 +232,7 @@ export function validateEntityContract(files = {}, meta = {}) {
   }
 
   return {
-    valid: mismatches.length <= 1,
+    valid: false,
     detail: mismatches.join('; '),
     mismatches,
   };

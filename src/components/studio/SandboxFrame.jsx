@@ -233,76 +233,67 @@ export default function SandboxFrame({
         </div>
       </div>
 
-      {/* InstaBox-First Staging Gatekeeper & Human Checkpoint Banner */}
+      {/* InstaBox Staging Banner */}
       {isLive && (
-        <div className="bg-[#161922] border-b border-[#272A34] px-3.5 py-2 z-20 flex flex-col md:flex-row md:items-center justify-between gap-2 shadow-sm text-neutral-200">
+        <div className="bg-surface-container border-b border-museum-gray px-3.5 py-2 z-20 flex flex-col md:flex-row md:items-center justify-between gap-2 text-on-background">
           <div className="flex items-center gap-2">
-            <div className="flex h-6 w-6 items-center justify-center rounded-lg bg-[#FF5500]/20 text-[#FF5500] border border-[#FF5500]/30 shrink-0">
-              <ShieldCheck className="w-3.5 h-3.5" />
+            <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary/10 text-primary border border-primary/20 shrink-0">
+              <ShieldCheck className="w-4 h-4" />
             </div>
-            <div>
-              <div className="flex items-center gap-1.5 flex-wrap">
-                <span className="text-xs font-bold text-white tracking-wide">
-                  InstaBox Staging Gatekeeper
-                </span>
-                <span className="bg-[#FF5500]/20 text-[#FF5500] text-[9px] font-mono-code font-bold px-1.5 py-0.2 rounded border border-[#FF5500]/30">
-                  {wiringStage === 'full' ? '100% PRODUCTION WIRED' : '65% INTERACTIVE MOCKUP'}
-                </span>
-              </div>
-              <p className="text-[10px] text-neutral-400 leading-tight">
-                Human Checkpoint: Prototype seeded with realistic domain entities. Select handoff or proceed to backend.
-              </p>
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="font-body-md text-xs font-semibold text-on-background">
+                InstaBox Preview
+              </span>
+              <span className="bg-primary/10 text-primary text-[10px] font-mono-code font-semibold px-1.5 py-0.5 rounded border border-primary/20">
+                {wiringStage === 'full' ? 'Full' : 'Mockup'}
+              </span>
             </div>
           </div>
 
           <div className="flex items-center gap-1.5 flex-wrap shrink-0">
-            {/* Choice 1: Export to GitHub */}
             <button
               type="button"
               onClick={onExportGithub}
-              className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-[#222634] hover:bg-[#2E3346] text-white text-[10px] font-medium border border-[#33394E] transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-surface-container-lowest hover:bg-surface-container-high text-on-background text-xs font-body-md font-medium border border-museum-gray transition-colors cursor-pointer"
               title="Export to GitHub repository"
             >
-              <FolderGit2 className="w-3 h-3 text-neutral-300" />
+              <FolderGit2 className="w-3.5 h-3.5 text-secondary" />
               <span>GitHub</span>
             </button>
 
-            {/* Choice 2: Universal Agent Handoff */}
             <button
               type="button"
               onClick={onOpenUniversalHandoff}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-[#AB2F00]/30 hover:bg-[#AB2F00]/50 text-[#FF5500] text-[10px] font-bold border border-[#FF5500]/40 transition-colors shadow-sm cursor-pointer"
-              title="Universal Agent Handoff: npx mantra link"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-primary/10 hover:bg-primary/15 text-primary text-xs font-body-md font-semibold border border-primary/25 transition-colors cursor-pointer"
+              title="Universal Agent Handoff"
             >
-              <Share2 className="w-3 h-3" />
-              <span>npx mantra link</span>
+              <Share2 className="w-3.5 h-3.5" />
+              <span>Agent Handoff</span>
             </button>
 
-            {/* Choice 3: Download Project ZIP */}
             <button
               type="button"
               onClick={onDownloadZip}
-              className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-[#222634] hover:bg-[#2E3346] text-white text-[10px] font-medium border border-[#33394E] transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-surface-container-lowest hover:bg-surface-container-high text-on-background text-xs font-body-md font-medium border border-museum-gray transition-colors cursor-pointer"
               title="Download Project ZIP"
             >
-              <Download className="w-3 h-3 text-neutral-300" />
+              <Download className="w-3.5 h-3.5 text-secondary" />
               <span>ZIP</span>
             </button>
 
-            {/* Choice 4: Continue to Full Backend & DB Wiring */}
             {wiringStage !== 'full' ? (
               <button
                 type="button"
                 onClick={handleTriggerContinueWiring}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-[#FF5500] hover:bg-[#FF5500]/90 text-white text-[10px] font-bold transition-all shadow-[0_2px_8px_rgba(255,85,0,0.3)] active:scale-95 cursor-pointer"
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-primary hover:bg-primary-accent text-white text-xs font-body-md font-semibold transition-colors shadow-xs cursor-pointer"
                 title="Advance prototype from 65% mockup to 100% full production wiring"
               >
-                <Zap className="w-3 h-3" />
+                <Zap className="w-3.5 h-3.5" />
                 <span>Continue to Full Wiring</span>
               </button>
             ) : (
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-mono-code font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
-                <CheckCircle2 className="w-3 h-3" />
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-mono-code font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200">
+                <CheckCircle2 className="w-3.5 h-3.5" />
                 <span>Full Wiring Active</span>
               </span>
             )}
@@ -314,10 +305,10 @@ export default function SandboxFrame({
       <div className="flex-1 w-full h-full flex items-center justify-center p-3 overflow-hidden bg-surface-container/30">
         {isLive ? (
           <div
-            className={`transition-all duration-300 relative ${
+            className={`transition-transform duration-300 relative ${
               deviceMode === 'desktop'
-                ? 'w-full h-full rounded-xl border border-museum-gray bg-[#0F1117] shadow-md overflow-hidden'
-                : 'w-[375px] h-[667px] max-h-full rounded-[40px] border-[10px] border-[#2A2929] bg-[#0F1117] overflow-hidden shadow-[0_12px_40px_rgba(0,0,0,0.15)] relative'
+                ? 'w-full h-full rounded-xl border border-museum-gray bg-surface-container-lowest shadow-md overflow-hidden'
+                : 'w-[375px] h-[667px] max-h-full rounded-[40px] border-[10px] border-[#2A2929] bg-surface-container-lowest overflow-hidden shadow-[0_12px_40px_rgba(0,0,0,0.12)] relative'
             }`}
           >
             {/* Mobile Camera Notch */}
@@ -333,7 +324,7 @@ export default function SandboxFrame({
               src={previewUrl && previewUrl.startsWith('http') ? previewUrl : undefined}
               srcDoc={!previewUrl || !previewUrl.startsWith('http') ? mockupHtml : undefined}
               title="InstaBox Cloud Sandbox Preview"
-              className="w-full h-full border-none bg-[#0F1117]"
+              className="w-full h-full border-none bg-white"
               onLoad={() => setIsIframeLoading(false)}
               onError={() => setIsIframeLoading(false)}
               sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-modals"
@@ -342,24 +333,24 @@ export default function SandboxFrame({
         ) : (
           /* Empty / Standby Placeholder */
           <div className="flex flex-col items-center justify-center text-center p-6 max-w-sm">
-            <div className="w-14 h-14 rounded-2xl bg-primary/10 border border-primary/20 flex items-center justify-center mb-3 shadow-[0_4px_20px_rgba(255,68,0,0.1)]">
+            <div className="w-14 h-14 rounded-2xl bg-primary/10 border border-primary/20 flex items-center justify-center mb-3">
               <Monitor className="w-7 h-7 text-primary" />
             </div>
-            <h4 className="text-sm font-semibold text-on-background font-mono-code mb-1">
-              InstaBox Sandbox Standby
+            <h4 className="text-sm font-bold text-on-background font-display-xl mb-1">
+              Preview Siap
             </h4>
-            <p className="text-xs text-secondary font-mono-code mb-4 leading-relaxed">
-              Mandatory first boot in InstaBox Cloud Sandbox with 50%-70% interactive mockup and Human Checkpoint gatekeeper.
+            <p className="text-xs text-secondary font-body-md mb-4 leading-relaxed">
+              Jalankan preview mockup untuk menguji tampilan aplikasi.
             </p>
             {onBuildTrigger && (
               <button
                 type="button"
                 onClick={onBuildTrigger}
                 disabled={isBuilding}
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-primary text-white font-mono-code text-xs font-bold hover:bg-primary-accent transition-all shadow-[0_4px_16px_rgba(255,68,0,0.25)] hover:shadow-[0_6px_20px_rgba(255,68,0,0.35)] active:scale-[0.98] disabled:opacity-50 cursor-pointer"
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-primary text-white font-body-md text-xs font-semibold hover:bg-primary-accent transition-colors shadow-sm disabled:opacity-50 cursor-pointer"
               >
                 <Play className="w-3.5 h-3.5 fill-current" />
-                <span>{isBuilding ? 'Booting InstaBox Sandbox...' : 'Boot InstaBox Sandbox (65% Mockup)'}</span>
+                <span>{isBuilding ? 'Menyiapkan Preview...' : 'Jalankan Preview'}</span>
               </button>
             )}
           </div>
@@ -368,20 +359,21 @@ export default function SandboxFrame({
 
       {/* Boot Log Console Drawer */}
       <div
-        className={`w-full bg-surface-container-lowest border-t border-museum-gray transition-all duration-300 z-30 ${
-          isConsoleOpen ? 'h-52' : 'h-8'
+        className={`w-full bg-surface-container-lowest border-t border-museum-gray z-30 ${
+          isConsoleOpen ? 'h-52' : 'h-9'
         }`}
       >
         {/* Drawer Toggle Header */}
-        <div
+        <button
+          type="button"
           onClick={() => setIsConsoleOpen(!isConsoleOpen)}
-          className="flex items-center justify-between px-3.5 py-1.5 bg-surface-container/60 cursor-pointer hover:bg-surface-container transition-colors text-xs font-mono-code text-secondary border-b border-museum-gray/60"
+          className="w-full h-9 flex items-center justify-between px-3.5 bg-surface-container/60 cursor-pointer hover:bg-surface-container transition-colors text-xs font-body-md text-secondary border-b border-museum-gray/60"
         >
           <div className="flex items-center gap-2">
             <Terminal className="w-3.5 h-3.5 text-primary" />
-            <span className="font-semibold text-on-background">Boot Log Console</span>
-            <span className="text-[10px] text-secondary/70">
-              ({allLogs.length} entries)
+            <span className="font-semibold text-on-background">Logs</span>
+            <span className="text-[11px] font-mono-code tabular-nums text-secondary">
+              ({allLogs.length})
             </span>
           </div>
 
@@ -392,34 +384,34 @@ export default function SandboxFrame({
               <ChevronUp className="w-3.5 h-3.5 text-secondary" />
             )}
           </div>
-        </div>
+        </button>
 
         {/* Drawer Content */}
         {isConsoleOpen && (
-          <div className="flex flex-col h-[calc(100%-32px)] p-2.5 bg-[#161515] text-[#eae7e7] font-mono-code text-[11px]">
+          <div className="flex flex-col h-[calc(100%-36px)] p-2.5 bg-surface-container-lowest text-on-background font-mono-code text-[11px]">
             {/* Filter & Copy Controls */}
-            <div className="flex items-center justify-between gap-2 mb-1.5 pb-1 border-b border-[#333131]">
+            <div className="flex items-center justify-between gap-2 mb-1.5 pb-1.5 border-b border-museum-gray">
               <input
                 type="text"
                 placeholder="Filter logs (e.g. 200, error, port)..."
                 value={logFilter}
                 onChange={(e) => setLogFilter(e.target.value)}
-                className="flex-1 bg-[#242323] border border-[#3e3c3c] rounded px-2.5 py-1 text-[11px] text-[#eae7e7] outline-none focus:border-primary placeholder-[#79747e]"
+                className="flex-1 bg-surface-container border border-museum-gray rounded-lg px-2.5 py-1 text-[11px] text-on-background outline-none focus:border-primary placeholder:text-secondary/60"
               />
               <button
                 type="button"
                 onClick={handleCopyLogs}
-                className="flex items-center gap-1 px-2.5 py-1 rounded bg-[#2a2929] hover:bg-[#383737] text-[#eae7e7] text-[10px] transition-colors cursor-pointer"
+                className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-surface-container hover:bg-surface-container-high border border-museum-gray text-on-background text-[11px] transition-colors cursor-pointer"
               >
-                {copiedLogs ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
+                {copiedLogs ? <Check className="w-3 h-3 text-emerald-700" /> : <Copy className="w-3 h-3" />}
                 <span>{copiedLogs ? 'Copied' : 'Copy'}</span>
               </button>
             </div>
 
             {/* Logs List */}
-            <div className="flex-1 overflow-y-auto space-y-0.5 pr-1 text-[#d6d3d1] scrollbar-thin">
+            <div className="flex-1 overflow-y-auto space-y-0.5 pr-1 text-on-surface-variant product-scroll">
               {filteredLogs.length === 0 ? (
-                <div className="text-neutral-500 italic py-2 text-center text-[10px]">
+                <div className="text-secondary italic py-2 text-center text-[11px]">
                   No log output yet
                 </div>
               ) : (
@@ -433,10 +425,10 @@ export default function SandboxFrame({
                       key={idx}
                       className={`leading-relaxed ${
                         isErr
-                          ? 'text-rose-400 font-semibold'
+                          ? 'text-rose-700 font-semibold'
                           : isOk
-                          ? 'text-emerald-400 font-semibold'
-                          : 'text-neutral-300'
+                          ? 'text-emerald-700 font-semibold'
+                          : 'text-on-surface-variant'
                       }`}
                     >
                       {logStr}
