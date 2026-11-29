@@ -53,6 +53,11 @@ export default function SettingsModalSidebar({
           <span className="product-eyebrow" style={{ padding: '8px 8px 6px', display: 'block' }}>
             {section.label}
           </span>
+          {section.subtitle && (
+            <span style={{ display: 'block', padding: '0 8px 8px', fontSize: 11, color: C.outline, lineHeight: 1.35 }}>
+              {section.subtitle}
+            </span>
+          )}
           {section.tabs.map((t) => {
             const isActive = !t.navigate && activeTab === t.id;
             return (

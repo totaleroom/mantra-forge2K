@@ -167,6 +167,7 @@ mcpRouter.get("/api/user/mcp-token", authMiddleware, async (c) => {
             // Header-based auth is preferred; the query token remains as a legacy
             // fallback for SSE EventSource clients that cannot set headers.
             connectionUrl: user.mcpToken ? `${base}/api/mcp?token=${user.mcpToken}` : "",
+            streamableUrl: user.mcpToken ? `${base}/api/mcp/http` : "",
         });
     }
     catch (err) {

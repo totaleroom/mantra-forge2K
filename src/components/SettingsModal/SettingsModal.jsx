@@ -6,6 +6,7 @@ import {
   DEF_DEV_FLAGS,
   isSuperAdmin,
   getSettingsAccess,
+  getRoleLabel,
   canAccessSettingsTab,
 } from '../../data/settingsConstants';
 import { loadDevFlagsFromStorage, saveDevFlagsToStorage, normalizeDevFlags } from '../../lib/devFlags';
@@ -73,6 +74,23 @@ export default function SettingsModal({
   // MCP States
   const [mcpToken, setMcpToken] = useState('');
   const [mcpConnectionUrl, setMcpConnectionUrl] = useState('');
+  const [mcpStreamableUrl, setMcpStreamableUrl] = useState('');
+  // Fallback keeps the recommended URL usable immediately after a token is
+  // generated (the generate handler intentionally remains untouched).
+  const streamableUrlValue = mcpStreamableUrl || (mcpToken
+    ? `${API_BASE.startsWith('http') ? API_BASE : window.location.origin}/api/mcp/http`
+    : '');
+  const streamableSnippet = `{
+  "mcpServers": {
+    "mantra-forge": {
+      "type": "http",
+      "url": "${streamableUrlValue || '/api/mcp/http'}",
+      "headers": {
+        "x-mcp-token": "<YOUR_TOKEN>"
+      }
+    }
+  }
+}`;
   const [mcpEligible, setMcpEligible] = useState(false);
   const [mcpLoading, setMcpLoading] = useState(false);
   const [mcpError, setMcpError] = useState('');
@@ -93,6 +111,7 @@ export default function SettingsModal({
       setMcpEligible(data.eligible);
       setMcpToken(data.mcpToken || '');
       setMcpConnectionUrl(data.connectionUrl || '');
+      setMcpStreamableUrl(data.streamableUrl || '');
     } catch (err) {
       setMcpError(err.message);
     } finally {
@@ -753,6 +772,15 @@ export default function SettingsModal({
     () => getSettingsAccess({ user, billingTier }),
     [user?.email, user?.role, user?.subscriptionTier, user?.memberType, billingTier],
   );
+  // Compact identity card values — derived from the same access object used by the gates.
+  const identityRoleLabel = getRoleLabel(settingsAccess);
+  const identityTier = settingsAccess.billingTier;
+  const mcpStateLabel = mcpToken ? 'Token active' : 'No token generated';
+  // Load MCP state on open so the identity card never reports a false
+  // "No token generated" before the MCP tab has been visited.
+  useEffect(() => {
+    if (settingsAccess.canIntegrations) fetchMcpConfig();
+  }, [settingsAccess.canIntegrations]);
   const { refresh: refreshAppSettings, tierFeatures: runtimeTierFeatures } = useAppSettings();
 
   // Private Superadmin VPS and Coolify Configuration states
@@ -1599,6 +1627,69 @@ export default function SettingsModal({
           {activeTab === 'details' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 24, flex: 1 }} className="fi">
               <h3 style={{ fontFamily: C.head, fontSize: 24, fontWeight: 700, color: C.navy, marginBottom: 8 }}>Account Details</h3>
+
+              {/* Identity / role card — makes role, tier and MCP token state findable in one glance. */}
+              <div
+                data-settings-identity
+                style={{
+                  background: C.surfLow,
+                  border: `1px solid ${C.outlineVar}44`,
+                  borderRadius: 12,
+                  padding: 16,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 12,
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+                  <span style={{ fontFamily: C.mono, fontSize: 10, letterSpacing: '0.1em', color: C.outline, textTransform: 'uppercase' }}>
+                    Your access
+                  </span>
+                  <span style={{
+                    fontFamily: C.mono,
+                    fontSize: 10,
+                    fontWeight: 700,
+                    background: `${C.orange}14`,
+                    color: C.orange,
+                    border: `1px solid ${C.orange}33`,
+                    borderRadius: 9999,
+                    padding: '3px 10px',
+                  }}>
+                    {identityRoleLabel}
+                  </span>
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 12 }}>
+                  <div>
+                    <div style={{ fontFamily: C.mono, fontSize: 10, color: C.outline }}>EMAIL</div>
+                    <div style={{ fontSize: 12, color: C.onSurf, marginTop: 3, wordBreak: 'break-word' }}>{user.email || '—'}</div>
+                  </div>
+                  <div>
+                    <div style={{ fontFamily: C.mono, fontSize: 10, color: C.outline }}>ROLE</div>
+                    <div style={{ fontSize: 12, color: C.onSurf, marginTop: 3, fontWeight: 600 }}>{identityRoleLabel}</div>
+                  </div>
+                  <div>
+                    <div style={{ fontFamily: C.mono, fontSize: 10, color: C.outline }}>TIER</div>
+                    <div style={{ fontSize: 12, color: C.onSurf, marginTop: 3, textTransform: 'capitalize' }}>{identityTier}</div>
+                  </div>
+                  <div>
+                    <div style={{ fontFamily: C.mono, fontSize: 10, color: C.outline }}>MCP TOKEN</div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 3, flexWrap: 'wrap' }}>
+                      <span style={{ width: 7, height: 7, borderRadius: '50%', background: mcpToken ? C.green : C.outline, flexShrink: 0 }} />
+                      <span style={{ fontSize: 12, color: C.onSurfVar }}>{mcpStateLabel}</span>
+                      {settingsAccess.canIntegrations && (
+                        <button
+                          type="button"
+                          onClick={() => setActiveTab('mcp')}
+                          style={{ background: 'none', border: 'none', color: C.orange, cursor: 'pointer', fontFamily: C.mono, fontSize: 10, padding: 0 }}
+                        >
+                          Open MCP server →
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              </div>
+
               <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
                 <div>
                   <label style={{ fontFamily: C.mono, fontSize: 10, color: C.outline, letterSpacing: '0.05em' }}>FULL NAME</label>
@@ -1613,7 +1704,7 @@ export default function SettingsModal({
                 <div>
                   <label style={{ fontFamily: C.mono, fontSize: 10, color: C.outline, letterSpacing: '0.05em' }}>ROLE ACCESS</label>
                   <div style={{ fontSize: 12, fontFamily: C.mono, color: C.orange, marginTop: 4, textTransform: 'uppercase', fontWeight: 600 }}>
-                    {user.role === 'admin' ? 'Superadmin' : (user.role || 'member')}
+                    {identityRoleLabel}
                   </div>
                 </div>
                 <div style={{ borderBottom: `1px solid ${C.outlineVar}33` }} />
@@ -2584,28 +2675,31 @@ export default function SettingsModal({
                     {!mcpToken ? (
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 12, alignItems: 'flex-start' }}>
                         <p style={{ fontSize: 12, color: C.onSurfVar, margin: 0 }}>
-                          You have not generated an MCP API token yet. Generate one below to enable connections.
+                          You have not generated an MCP API token yet. Generate one now to enable agent connections.
                         </p>
                         <button
+                          type="button"
                           onClick={handleGenerateMcpToken}
                           disabled={generatingToken}
+                          aria-label="Generate MCP token"
                           style={{
-                            background: C.navy,
+                            background: C.orange,
                             color: '#ffffff',
                             border: 'none',
                             borderRadius: 8,
                             padding: '10px 20px',
                             fontSize: 12,
-                            fontWeight: 600,
+                            fontWeight: 700,
                             cursor: generatingToken ? 'default' : 'pointer',
                             display: 'flex',
                             alignItems: 'center',
                             gap: 8,
+                            boxShadow: '0 4px 14px rgba(255, 68, 0, 0.2)',
                             transition: 'all 0.15s'
                           }}
                           className="hv-lift"
                         >
-                          {generatingToken ? <Spin size={12} /> : '🔌'} Generate MCP Key
+                          {generatingToken ? <Spin size={12} /> : '🔑'} Generate MCP token now
                         </button>
                       </div>
                     ) : (
@@ -2668,45 +2762,155 @@ export default function SettingsModal({
                           </div>
                         </div>
 
-                        {/* Connection URL Input Row */}
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                          <label style={{ fontSize: 11, fontFamily: C.mono, color: C.outline }}>SSE CONNECTION URL</label>
-                          <div style={{ display: 'flex', gap: 8 }}>
-                            <input
-                              type="text"
-                              readOnly
-                              value={mcpConnectionUrl}
-                              style={{
-                                flex: 1,
-                                padding: '10px 14px',
-                                borderRadius: 8,
-                                border: `1px solid ${C.outlineVar}66`,
-                                background: C.white,
+                        {/* Connection Section — Streamable HTTP first (recommended) */}
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                          {/* Streamable HTTP (recommended) */}
+                          <div style={{
+                            border: `1px solid ${C.green}55`,
+                            borderRadius: 10,
+                            padding: 14,
+                            background: `${C.green}0a`,
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: 12
+                          }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                              <span style={{ fontSize: 15 }}>⚡</span>
+                              <strong style={{ fontFamily: C.head, fontSize: 13, fontWeight: 700, color: C.navy }}>
+                                Streamable HTTP (recommended)
+                              </strong>
+                              <span style={{
+                                fontSize: 9,
                                 fontFamily: C.mono,
-                                fontSize: 12,
-                                color: C.onSurf,
-                                outline: 'none'
-                              }}
-                            />
-                            <button
-                              onClick={() => {
-                                navigator.clipboard.writeText(mcpConnectionUrl);
-                                alert('SSE connection URL copied to clipboard!');
-                              }}
-                              style={{
-                                padding: '0 12px',
-                                border: `1px solid ${C.outlineVar}66`,
+                                fontWeight: 700,
+                                background: `${C.green}22`,
+                                color: C.green,
+                                padding: '2px 6px',
+                                borderRadius: 5
+                              }}>
+                                NEW
+                              </span>
+                            </div>
+
+                            {/* Copyable client snippet — first thing in the connection section */}
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                                <label style={{ fontSize: 11, fontFamily: C.mono, color: C.outline }}>CLIENT CONFIG (STREAMABLE HTTP)</label>
+                                <button
+                                  onClick={() => {
+                                    navigator.clipboard.writeText(streamableSnippet);
+                                    alert('Streamable HTTP client config copied to clipboard!');
+                                  }}
+                                  style={{
+                                    padding: '4px 10px',
+                                    border: `1px solid ${C.outlineVar}66`,
+                                    borderRadius: 8,
+                                    background: C.white,
+                                    cursor: 'pointer',
+                                    fontSize: 11,
+                                    fontWeight: 500,
+                                    fontFamily: C.body,
+                                    color: C.onSurfVar
+                                  }}
+                                >
+                                  Copy config
+                                </button>
+                              </div>
+                              <pre style={{
+                                background: '#1a1a1a',
+                                color: '#a9b1d6',
+                                padding: '12px',
                                 borderRadius: 8,
-                                background: C.white,
-                                cursor: 'pointer',
-                                fontSize: 12,
-                                fontWeight: 500,
-                                fontFamily: C.body,
-                                color: C.onSurfVar
-                              }}
-                            >
-                              Copy
-                            </button>
+                                fontFamily: C.mono,
+                                fontSize: 11,
+                                overflowX: 'auto',
+                                margin: 0
+                              }}>{streamableSnippet}</pre>
+                            </div>
+
+                            {/* Streamable HTTP URL Input Row */}
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                              <label style={{ fontSize: 11, fontFamily: C.mono, color: C.outline }}>STREAMABLE HTTP URL</label>
+                              <div style={{ display: 'flex', gap: 8 }}>
+                                <input
+                                  type="text"
+                                  readOnly
+                                  value={streamableUrlValue}
+                                  style={{
+                                    flex: 1,
+                                    padding: '10px 14px',
+                                    borderRadius: 8,
+                                    border: `1px solid ${C.outlineVar}66`,
+                                    background: C.white,
+                                    fontFamily: C.mono,
+                                    fontSize: 12,
+                                    color: C.onSurf,
+                                    outline: 'none'
+                                  }}
+                                />
+                                <button
+                                  onClick={() => {
+                                    navigator.clipboard.writeText(streamableUrlValue);
+                                    alert('Streamable HTTP URL copied to clipboard!');
+                                  }}
+                                  style={{
+                                    padding: '0 12px',
+                                    border: `1px solid ${C.outlineVar}66`,
+                                    borderRadius: 8,
+                                    background: C.white,
+                                    cursor: 'pointer',
+                                    fontSize: 12,
+                                    fontWeight: 500,
+                                    fontFamily: C.body,
+                                    color: C.onSurfVar
+                                  }}
+                                >
+                                  Copy
+                                </button>
+                              </div>
+                            </div>
+                          </div>
+
+                          {/* Legacy SSE URL Input Row */}
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                            <label style={{ fontSize: 11, fontFamily: C.mono, color: C.outline }}>Legacy SSE</label>
+                            <div style={{ display: 'flex', gap: 8 }}>
+                              <input
+                                type="text"
+                                readOnly
+                                value={mcpConnectionUrl}
+                                style={{
+                                  flex: 1,
+                                  padding: '10px 14px',
+                                  borderRadius: 8,
+                                  border: `1px solid ${C.outlineVar}66`,
+                                  background: C.white,
+                                  fontFamily: C.mono,
+                                  fontSize: 12,
+                                  color: C.onSurf,
+                                  outline: 'none'
+                                }}
+                              />
+                              <button
+                                onClick={() => {
+                                  navigator.clipboard.writeText(mcpConnectionUrl);
+                                  alert('SSE connection URL copied to clipboard!');
+                                }}
+                                style={{
+                                  padding: '0 12px',
+                                  border: `1px solid ${C.outlineVar}66`,
+                                  borderRadius: 8,
+                                  background: C.white,
+                                  cursor: 'pointer',
+                                  fontSize: 12,
+                                  fontWeight: 500,
+                                  fontFamily: C.body,
+                                  color: C.onSurfVar
+                                }}
+                              >
+                                Copy
+                              </button>
+                            </div>
                           </div>
                         </div>
 

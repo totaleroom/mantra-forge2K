@@ -1,10 +1,42 @@
 # 🔌 Mantra Forge MCP Server — Connection Guide
 
-**Mantra Forge** runs a built-in **Model Context Protocol (MCP) server** accessible at `/api/mcp` using **SSE transport**. Connect any MCP-compatible AI agent to it for live project context access.
+**Mantra Forge** runs a built-in **Model Context Protocol (MCP) server**. The primary endpoint is `/api/mcp/http` using **Streamable HTTP**; `/api/mcp` (SSE) remains a legacy alias for this release. Connect any MCP-compatible AI agent to it for live project context access.
 
 ---
 
-## ⚡ Quick Connection
+## Finding MCP in the UI
+
+For a superadmin, MCP lives under **Settings → Integrations & MCP → MCP server — generate token**. Open that page and click **Generate MCP Key** to create a token, then pass it in the `x-mcp-token` header below. The admin panel is under **Settings → Admin panel → Admin console**. Both entries are hidden for free accounts in the UI, but the server-side tier gate remains authoritative — hiding a menu item does not grant or revoke access.
+
+> New clients: use Streamable HTTP — `"type": "http"`, URL `/api/mcp/http`, token in the `x-mcp-token` header. The legacy SSE examples below still work for this release.
+
+---
+
+## ✅ Streamable HTTP (recommended)
+
+Connect with `"type": "http"` to `/api/mcp/http` and pass your MCP token in the `x-mcp-token` header. Get the token from `GET /api/user/mcp-token`, which returns `mcpToken` and `streamableUrl`; the URL contains **no token**, so never append `?token=`.
+
+```json
+{
+  "mcpServers": {
+    "mantra-forge": {
+      "type": "http",
+      "url": "http://localhost:3000/api/mcp/http",
+      "headers": {
+        "x-mcp-token": "<YOUR_TOKEN>"
+      }
+    }
+  }
+}
+```
+
+Eligible by default: superadmin, team and pro. Self-hosted operators can widen access to Free with `MCP_ALLOW_FREE=true`.
+
+---
+
+## ⚡ Quick Connection (legacy SSE at `/api/mcp`)
+
+> The client examples below target the legacy SSE endpoint `/api/mcp`; prefer the Streamable HTTP config above for new clients.
 
 ### Cursor IDE
 Go to **Cursor Settings → MCP → Add Server**:
@@ -59,9 +91,9 @@ Add via **Windsurf Settings → Extensions → MCP**:
 
 ---
 
-## 🔐 Authentication
+## 🔐 Authentication (legacy SSE)
 
-The MCP server uses your Mantra Forge session for authentication. There are two ways to authenticate:
+The legacy `/api/mcp` SSE endpoint authenticates with your Mantra Forge session. There are two ways to authenticate. For the primary Streamable HTTP endpoint, use the `x-mcp-token` header flow above.
 
 ### Method 1: Session Cookie (Automatic)
 If your AI agent is running on the same machine and you're logged into Mantra Forge, the session cookie is automatically included. No extra config needed.
@@ -119,9 +151,9 @@ Mantra Forge also **generates** an MCP server into your scaffolded project (`.ag
 
 ---
 
-## 🌐 Production / Remote Setup
+## 🌐 Production / Remote Setup (legacy SSE example)
 
-If Mantra Forge is deployed to a VPS (e.g. Coolify/Render):
+If Mantra Forge is deployed to a VPS (e.g. Coolify/Render), the example below targets the legacy `/api/mcp` SSE endpoint. For new clients, use `/api/mcp/http` with `"type": "http"` and the `x-mcp-token` header as shown in the Streamable HTTP section above.
 ```json
 {
   "mcpServers": {

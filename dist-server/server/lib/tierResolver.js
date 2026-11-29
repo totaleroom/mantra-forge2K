@@ -24,6 +24,9 @@ export function resolveBillingTier(user) {
 export function isMcpEligible(user) {
     if (isSuperAdminUser(user))
         return true;
+    // Self-hosted operator opt-in: widen the gate to every authenticated user.
+    if (process.env.MCP_ALLOW_FREE === "true")
+        return true;
     const tier = resolveBillingTier(user);
     return tier === "team" || tier === "pro";
 }

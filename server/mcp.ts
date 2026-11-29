@@ -16,32 +16,42 @@ import { parseSchema } from '../src/lib/schema-reflector.js';
 import { validatePack, getValidationSummary } from '../src/lib/validator.js';
 import { TELEMETRY_TEMPLATE } from './lib/telemetry-template.js';
 import { getLearningRulesForFiles } from './lib/learning.js';
-import { getActivePackForSession, getUserIdForSession } from './lib/activePackStore.js';
+import { getActivePackForSession, getActivePackForUser, getUserIdForSession } from './lib/activePackStore.js';
 import { withSlot, ConcurrencyLimitError } from './lib/concurrency/semaphore.js';
 import { assertHealthReportReadable, resolveHealthReportPath } from './lib/mcpPathJail.js';
 import dotenv from 'dotenv';
 import fs from 'fs';
 import path from 'path';
 
-dotenv.config();
+dotenv.config({ quiet: true });
 
-// Create the Server instance with resources and prompts capabilities
-export const mcpServer = new Server(
-  {
-    name: "mantra-forge-server",
-    version: "1.0.0",
-  },
-  {
-    capabilities: {
-      tools: {},
-      resources: { subscribe: true },
-      prompts: {},
+/**
+ * Creates a configured Mantra Forge MCP Server instance.
+ * When `options.userId` is provided (stateless Streamable HTTP), active pack
+ * lookups resolve directly for that user without requiring an SSE sessionId.
+ */
+export function createMcpServer(options?: { userId?: string }): Server {
+  const server = new Server(
+    {
+      name: "mantra-forge-server",
+      version: "1.0.0",
     },
-  }
-);
+    {
+      capabilities: {
+        tools: {},
+        resources: { subscribe: true },
+        prompts: {},
+      },
+    }
+  );
 
-// Register available tools
-mcpServer.setRequestHandler(ListToolsRequestSchema, async () => {
+  const resolvePack = (extra?: any) =>
+    options?.userId
+      ? getActivePackForUser(options.userId)
+      : getActivePackForSession(extra?.sessionId);
+
+  // Register available tools
+  server.setRequestHandler(ListToolsRequestSchema, async () => {
   let allowedTools: Record<string, boolean> = {
     generate_mantra_pack: true,
     compress_context: true,
@@ -124,7 +134,7 @@ mcpServer.setRequestHandler(ListToolsRequestSchema, async () => {
 });
 
 // Handle tool requests
-mcpServer.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
+server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
   const { name, arguments: args } = request.params;
 
   let allowedTools: Record<string, boolean> = {
@@ -194,7 +204,7 @@ mcpServer.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
       // oversubscribe the event loop. Keyed by the SSE-bound user; falls back
       // to a shared key for the stdio (unbound) transport.
       const sessionId = (extra as any)?.sessionId;
-      const userId = getUserIdForSession(sessionId) || "mcp:local";
+      const userId = options?.userId || getUserIdForSession(sessionId) || "mcp:local";
       try {
         return await withSlot(userId, 1, async () => {
       const { idea, mode = "app", tags = {}, providerId = "openai", model = "gpt-4o", apiKey } = args as any;
@@ -253,8 +263,8 @@ mcpServer.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
         extractedDetails: {} as any
       };
 
-      // Scope learning to the SSE-bound pack workspace when available (no cross-tenant bleed)
-      const boundPack = getActivePackForSession(sessionId);
+      // Scope learning to the bound pack workspace when available (no cross-tenant bleed)
+      const boundPack = resolvePack(extra);
       const learningWorkspaceId = boundPack?.workspaceId || null;
       const learningRulesByFile = await getLearningRulesForFiles(
         activeFiles.map((f) => f.key),
@@ -349,8 +359,8 @@ No markdown fences, no formatting.`;
 });
 
 // Register resources list handler
-mcpServer.setRequestHandler(ListResourcesRequestSchema, async (_request, extra) => {
-  const pack = getActivePackForSession(extra?.sessionId);
+server.setRequestHandler(ListResourcesRequestSchema, async (_request, extra) => {
+  const pack = resolvePack(extra);
   if (!pack || !pack.files) {
     return { resources: [] };
   }
@@ -378,7 +388,7 @@ mcpServer.setRequestHandler(ListResourcesRequestSchema, async (_request, extra) 
 });
 
 // Register resource content reader handler
-mcpServer.setRequestHandler(ReadResourceRequestSchema, async (request, extra) => {
+server.setRequestHandler(ReadResourceRequestSchema, async (request, extra) => {
   const { uri } = request.params;
   const match = uri.match(/^mantra:\/\/project\/(.+)$/);
   if (!match) {
@@ -386,7 +396,7 @@ mcpServer.setRequestHandler(ReadResourceRequestSchema, async (request, extra) =>
   }
 
   const key = match[1];
-  const pack = getActivePackForSession(extra?.sessionId);
+  const pack = resolvePack(extra);
   if (!pack || !pack.files || pack.files[key] === undefined) {
     throw new Error(`Resource not found: ${uri}`);
   }
@@ -409,7 +419,7 @@ mcpServer.setRequestHandler(ReadResourceRequestSchema, async (request, extra) =>
 });
 
 // Register prompts list handler
-mcpServer.setRequestHandler(ListPromptsRequestSchema, async () => {
+server.setRequestHandler(ListPromptsRequestSchema, async () => {
   return {
     prompts: [
       {
@@ -422,13 +432,13 @@ mcpServer.setRequestHandler(ListPromptsRequestSchema, async () => {
 });
 
 // Register prompt resolver handler
-mcpServer.setRequestHandler(GetPromptRequestSchema, async (request, extra) => {
+server.setRequestHandler(GetPromptRequestSchema, async (request, extra) => {
   const { name } = request.params;
   if (name !== "bootstrap_project") {
     throw new Error(`Unknown prompt: ${name}`);
   }
 
-  const pack = getActivePackForSession(extra?.sessionId);
+  const pack = resolvePack(extra);
   if (!pack) {
     return {
       description: "Get started onboarding instructions (No Mantra Pack Loaded yet)",
@@ -479,6 +489,11 @@ Ask me if I'm ready to begin!`
     ]
   };
 });
+
+  return server;
+}
+
+export const mcpServer = createMcpServer();
 
 // Run Stdio Transport if this file is run directly
 if (process.argv[1] && (process.argv[1].endsWith('mcp.ts') || process.argv[1].endsWith('mcp.js'))) {

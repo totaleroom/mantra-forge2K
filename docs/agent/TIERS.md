@@ -19,6 +19,8 @@ Landing, pricing UI, and Polar checkout surface **Free** and **Team** only (`src
 
 `admin@mantra.com` and emails in `SUPERADMIN_EMAILS` bypass all gates (`role === 'admin'` or whitelist). Emergency bypass: `Ctrl+Shift+A`. This is operational access, not a plan customers purchase.
 
+> **Discoverability (superadmin):** MCP is under **Settings → Integrations & MCP → MCP server — generate token**; the admin panel is under **Settings → Admin panel → Admin console**. Both entries are hidden for free accounts in the UI, but the server-side tier gate remains authoritative — hiding a menu item is presentation only and does not grant or revoke access (see the MCP gate note below).
+
 ## Free tier — exact file keys (`FREE_FILE_KEYS`)
 
 | Key | Typical path | Description |
@@ -40,11 +42,13 @@ When `billingTier === 'team'` (or superadmin), `tierFileGate.js` allows the full
 | Tag pills / Golden Paths / Ayu | ❌ | ✅ |
 | LLM AI Pick (`canRunLlmTagPick`) | ❌ | ✅ (requires `goldenPaths` feature flag) |
 | Heuristic stack preview (`stackResolver`) | ✅ | ✅ |
-| MCP console (`/api/mcp`) | ❌ | ✅ |
+| MCP console (`/api/mcp/http`; legacy `/api/mcp`) | ❌ | ✅ |
 | Pack history (3-day) | local only | ✅ |
 | Self-learning harness (`harness_ts`) | ❌ | ✅ |
 | Telemetry CI (`infra_cicd`) | ❌ | ✅ |
 | Cost optimizer RAG (`rag_ts`) | ❌ | ✅ |
+
+> **MCP transport & gate:** `/api/mcp/http` is Streamable HTTP authenticated with the `x-mcp-token` header; `/api/mcp` stays a legacy SSE/tool-call alias for this release. Superadmin, team and pro are eligible by default; a self-hosted operator can widen access to Free with `MCP_ALLOW_FREE=true`.
 
 Engine runtime (token limits, MCP allowances) uses **two buckets** in `DEF_DEV_FLAGS`: `free` and `team`. Paid users resolve to the `team` bucket (`src/lib/devFlags.js` → `resolveDevFlagTier`).
 
