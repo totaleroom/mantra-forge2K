@@ -5,7 +5,7 @@ import dotenv from "dotenv";
 import { dash } from "@better-auth/infra";
 import { devStore } from "./lib/dev-store.js";
 import nodemailer from "nodemailer";
-dotenv.config();
+dotenv.config({ quiet: true });
 export const prisma = new PrismaClient();
 // SQLite concurrency tuning (run once at boot). WAL gives 1 writer + many
 // concurrent readers, directly relaxing read serialization; busy_timeout is a
