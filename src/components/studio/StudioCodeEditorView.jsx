@@ -14,134 +14,12 @@ import {
 
 const CodeEditor = lazy(() => import('../CodeEditor'));
 
-export const DEFAULT_STUDIO_FILES = [
-  {
-    path: 'CLAUDE.md',
-    name: 'CLAUDE.md',
-    type: 'markdown',
-    content: `# Architecture Directives & Agent Execution Guidelines
-
-## System Role
-You are the lead full-stack engineer and autonomous architect for this project.
-
-## Architecture Guidelines
-- Runtime: Node.js 22 LTS / Vite / Hono
-- Database: SQLite in WAL mode with Prisma ORM
-- Authentication: Better-Auth HMAC signed session cookies
-- Styling: Tailwind CSS with Warm Modernist design tokens
-
-## Testing & Quality Gates
-- Run test suite: \`npm test\`
-- Build verification: \`npm run build\`
-`
-  },
-  {
-    path: '.cursorrules',
-    name: '.cursorrules',
-    type: 'config',
-    content: `# Cursor IDE Project Rules
-- Always preserve type safety across Hono routes and frontend fetchers.
-- Use explicit error boundaries around asynchronous operations.
-- Ensure all mutations are atomic and logged.
-`
-  },
-  {
-    path: '.agent/INDEX.md',
-    name: '.agent/INDEX.md',
-    type: 'markdown',
-    content: `# Autonomous Agent Execution Index
-
-## Project Topology
-- Frontend: Single Page Application with React 19 and Tailwind Bento Layout
-- Backend: High-concurrency Hono API service with strict request schema validation
-- Persistence: SQLite with write-ahead logging (dev.db)
-
-## Active State
-- Status: READY
-- Verification Hash: mantra-forge-engine-pass
-`
-  },
-  {
-    path: 'prisma/schema.prisma',
-    name: 'schema.prisma',
-    type: 'code',
-    content: `datasource db {
-  provider = "sqlite"
-  url      = "file:./dev.db"
-}
-
-generator client {
-  provider = "prisma-client-js"
-}
-
-model User {
-  id        String   @id @default(cuid())
-  email     String   @unique
-  name      String?
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-  sessions  Session[]
-}
-
-model Session {
-  id        String   @id @default(cuid())
-  userId    String
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  token     String   @unique
-  expiresAt DateTime
-  createdAt DateTime @default(now())
-}
-`
-  },
-  {
-    path: 'src/App.jsx',
-    name: 'App.jsx',
-    type: 'javascript',
-    content: `import React, { useState } from 'react';
-
-export default function App() {
-  const [status, setStatus] = useState('Online');
-
-  return (
-    <div className="min-h-screen bg-[#FCF9F8] text-[#1C1B1B] p-8 font-sans">
-      <header className="max-w-4xl mx-auto border-b border-[#E2DCD5] pb-4 mb-8 flex justify-between items-center">
-        <h1 className="text-xl font-bold tracking-tight">MANTRA / APPLICATION</h1>
-        <span className="px-2.5 py-1 text-xs font-mono bg-emerald-100 text-emerald-800 rounded-full font-semibold">
-          {status}
-        </span>
-      </header>
-      <main className="max-w-4xl mx-auto">
-        <div className="p-6 rounded-2xl bg-white border border-[#E2DCD5] shadow-sm">
-          <h2 className="text-lg font-semibold mb-2">Autonomous Agentic Workspace</h2>
-          <p className="text-sm text-gray-600">Your application stack is fully wired and running live in sandbox.</p>
-        </div>
-      </main>
-    </div>
-  );
-}
-`
-  },
-  {
-    path: 'README.md',
-    name: 'README.md',
-    type: 'markdown',
-    content: `# Mantra Forge Project Pack
-
-Generated autonomously via Mantra Forge Studio V2.
-
-## Quick Start
-1. Install dependencies: \`npm install\`
-2. Run database migration: \`npx prisma db push\`
-3. Start dev server: \`npm run dev\`
-`
-  }
-];
-
 export default function StudioCodeEditorView({
-  files = DEFAULT_STUDIO_FILES,
+  files = [],
   onFilesChange,
+  validation = null,
 }) {
-  const [activeFilePath, setActiveFilePath] = useState(files[0]?.path || 'CLAUDE.md');
+  const [activeFilePath, setActiveFilePath] = useState(files[0]?.path || '');
   const [filterQuery, setFilterQuery] = useState('');
   const [copied, setCopied] = useState(false);
   const [localFiles, setLocalFiles] = useState(files);
@@ -150,12 +28,7 @@ export default function StudioCodeEditorView({
   const [patchInstruction, setPatchInstruction] = useState('');
   const [patchLoading, setPatchLoading] = useState(false);
   const [patchFeedback, setPatchFeedback] = useState(null);
-  const [chatHistory, setChatHistory] = useState([
-    {
-      role: 'agent',
-      text: 'Mantra Agent ready. Type an instruction to add Prisma models, routes, or refactor components.'
-    }
-  ]);
+  const [chatHistory, setChatHistory] = useState([]);
   const [showHistory, setShowHistory] = useState(false);
   const [prevFiles, setPrevFiles] = useState(files);
 
@@ -167,7 +40,21 @@ export default function StudioCodeEditorView({
     }
   }
 
-  const activeFile = localFiles.find((f) => f.path === activeFilePath) || localFiles[0];
+  const activeFile = localFiles.find((f) => f.path === activeFilePath) || localFiles[0] || null;
+
+  if (localFiles.length === 0) {
+    return (
+      <div className="flex-1 h-full flex flex-col items-center justify-center p-8 text-center bg-surface">
+        <FileCode className="w-9 h-9 text-primary mb-3" />
+        <h3 className="text-sm font-bold text-on-background font-display-xl mb-1">
+          Belum Ada Berkas Tersintesis
+        </h3>
+        <p className="text-xs text-secondary max-w-md leading-relaxed">
+          Jalankan sintesis BYOK dari Tahap 2 atau tombol Sintesis untuk menghasilkan PRD, skema Prisma, OpenAPI 3.1, dan berkas handoff agen secara dinamis.
+        </p>
+      </div>
+    );
+  }
 
   const handleContentChange = (newContent) => {
     const updated = localFiles.map((f) =>
@@ -293,6 +180,19 @@ export default function StudioCodeEditorView({
                   <FileCode className="w-3.5 h-3.5 shrink-0 text-blue-500" />
                 )}
                 <span className="truncate">{f.path}</span>
+                {(f.validationStatus || validation?.[f.key || f.path]?.status) && (
+                  <span
+                    className={`ml-auto text-[9px] font-mono-code uppercase px-1 rounded ${
+                      (f.validationStatus || validation?.[f.key || f.path]?.status) === 'fail'
+                        ? 'bg-red-100 text-red-700'
+                        : (f.validationStatus || validation?.[f.key || f.path]?.status) === 'warn'
+                        ? 'bg-amber-100 text-amber-800'
+                        : 'bg-emerald-100 text-emerald-700'
+                    }`}
+                  >
+                    {f.validationStatus || validation?.[f.key || f.path]?.status}
+                  </span>
+                )}
               </button>
             );
           })}

@@ -29,8 +29,8 @@ export default function SandboxFrame({
   onReset,
   onBuildTrigger,
   isBuilding = false,
-  projectName = 'Live Agentic Project',
-  detectedArchetype = 'Enterprise Project Tracker & CPM Timeline',
+  projectName = '',
+  detectedArchetype = '',
   prompt = '',
   onExportGithub,
   onOpenUniversalHandoff,
@@ -44,24 +44,23 @@ export default function SandboxFrame({
   const [logFilter, setLogFilter] = useState('');
   const [copiedLogs, setCopiedLogs] = useState(false);
   const [showResetConfirm, setShowResetConfirm] = useState(false);
-  const [wiringStage, setWiringStage] = useState('mockup'); // 'mockup' (65%) | 'full' (100%)
-  const [internalLogs, setInternalLogs] = useState([]);
   const logsEndRef = useRef(null);
 
-  // Generate domain-aware interactive 50%-70% seeded mockup HTML
-  const mockupHtml = useMemo(() => {
-    return generateInstaBoxMockupHtml({
-      projectName,
-      archetype: detectedArchetype,
-      prompt,
-      completionPercent: wiringStage === 'full' ? 100 : 65,
-    });
-  }, [projectName, detectedArchetype, prompt, wiringStage]);
+  const hasRemotePreview = Boolean(previewUrl && previewUrl.startsWith('http'));
+  const hasProjectInput = Boolean(prompt?.trim() || projectName?.trim());
 
-  // Combined logs
-  const allLogs = useMemo(() => {
-    return [...logs, ...internalLogs];
-  }, [logs, internalLogs]);
+  // Generate domain-aware preview HTML only when project input exists and no remote URL is active
+  const mockupHtml = useMemo(() => {
+    if (hasRemotePreview || !hasProjectInput) return '';
+    return generateInstaBoxMockupHtml({
+      projectName: projectName || 'Generated App',
+      archetype: detectedArchetype || 'Custom App',
+      prompt,
+      completionPercent: 100,
+    });
+  }, [hasRemotePreview, hasProjectInput, projectName, detectedArchetype, prompt]);
+
+  const allLogs = logs;
 
   // Auto-scroll logs to bottom
   useEffect(() => {
@@ -95,17 +94,6 @@ export default function SandboxFrame({
   };
 
   const handleTriggerContinueWiring = () => {
-    setWiringStage('full');
-    setIsConsoleOpen(true);
-    const ts = new Date().toLocaleTimeString();
-    setInternalLogs((prev) => [
-      ...prev,
-      `[${ts}] [Gatekeeper] Human Checkpoint validated: Proceeding to Full Backend & DB Wiring...`,
-      `[${ts}] [Wiring] Connecting SQLite WAL schema and Prisma client...`,
-      `[${ts}] [Wiring] Attaching HMAC-SHA256 Better-Auth session middleware...`,
-      `[${ts}] [Wiring] Mounting rate limit token buckets and RESTful endpoints...`,
-      `[${ts}] [Ready] Full Production Wiring complete (100% active).`,
-    ]);
     if (onContinueWiring) onContinueWiring();
   };
 
@@ -114,7 +102,7 @@ export default function SandboxFrame({
     return text.toLowerCase().includes(logFilter.toLowerCase());
   });
 
-  const isLive = previewUrl || sandboxId || healthStatus === 'healthy' || healthStatus === 'booting';
+  const isLive = Boolean(hasRemotePreview || sandboxId || healthStatus === 'healthy' || healthStatus === 'booting');
 
   return (
     <div className="flex flex-col h-full w-full bg-surface border-l border-museum-gray relative overflow-hidden select-none">
@@ -242,10 +230,10 @@ export default function SandboxFrame({
             </div>
             <div className="flex items-center gap-2 flex-wrap">
               <span className="font-body-md text-xs font-semibold text-on-background">
-                InstaBox Preview
+                {hasRemotePreview ? 'Live Sandbox' : 'Spec Preview'}
               </span>
               <span className="bg-primary/10 text-primary text-[10px] font-mono-code font-semibold px-1.5 py-0.5 rounded border border-primary/20">
-                {wiringStage === 'full' ? 'Full' : 'Mockup'}
+                {sandboxId || (hasRemotePreview ? 'HTTP' : 'Static')}
               </span>
             </div>
           </div>
@@ -281,22 +269,15 @@ export default function SandboxFrame({
               <span>ZIP</span>
             </button>
 
-            {wiringStage !== 'full' ? (
-              <button
-                type="button"
-                onClick={handleTriggerContinueWiring}
-                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-primary hover:bg-primary-accent text-white text-xs font-body-md font-semibold transition-colors shadow-xs cursor-pointer"
-                title="Advance prototype from 65% mockup to 100% full production wiring"
-              >
-                <Zap className="w-3.5 h-3.5" />
-                <span>Continue to Full Wiring</span>
-              </button>
-            ) : (
-              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-mono-code font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200">
-                <CheckCircle2 className="w-3.5 h-3.5" />
-                <span>Full Wiring Active</span>
-              </span>
-            )}
+            <button
+              type="button"
+              onClick={handleTriggerContinueWiring}
+              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-primary hover:bg-primary-accent text-white text-xs font-body-md font-semibold transition-colors shadow-xs cursor-pointer"
+              title="Lanjut ke Tasks & ACP Handoff"
+            >
+              <Zap className="w-3.5 h-3.5" />
+              <span>Lanjut ke Handoff</span>
+            </button>
           </div>
         </div>
       )}

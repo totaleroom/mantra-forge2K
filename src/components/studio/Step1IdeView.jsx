@@ -5,24 +5,24 @@ import {
   Mic,
   MicOff,
   Box,
-  Layers,
-  Zap,
-  Code2,
   Clock,
+  Key,
+  Loader2,
+  AlertCircle,
+  RefreshCw,
 } from 'lucide-react';
-
-export const STARTER_ARCHETYPES = [
-  { id: 'saas', label: 'Multi-Tenant SaaS', desc: 'B2B subscription, multi-org & team roles', icon: Layers, sample: 'SaaS Multi-tenant platform manajemen invoice otomatis dengan payment gateway Midtrans dan role tim.' },
-  { id: 'fintech', label: 'FinTech & Trading', desc: 'Portfolio tracker, real-time alerts & risk gate', icon: Zap, sample: 'Platform analisis portofolio kripto dan saham real-time dengan chart interaktif dan simulasi resiko.' },
-  { id: 'ai-agent', label: 'AI Agent & Bot', desc: 'Multi-agent orchestration, streaming chat & tools', icon: Sparkles, sample: 'Aplikasi AI agent customer service WhatsApp terhubung ke basis pengetahuan Notion dan database pesanan.' },
-  { id: 'ecommerce', label: 'E-Commerce Store', desc: 'Catalog, cart checkout & shipping integration', icon: Box, sample: 'Toko online e-commerce modern dengan checkout ekspres, kalkulator ongkir otomatis, dan katalog visual.' },
-  { id: 'custom', label: 'Custom Web App', desc: 'Spesifikasi bebas dari nol sesuai ide kamu', icon: Code2, sample: 'Aplikasi tracking habits dan pencatatan kesehatan harian dengan reminder harian dan gamifikasi level.' },
-];
 
 export default function Step1IdeView({
   prompt = '',
   setPrompt,
-  onSelectArchetype,
+  byokConfig = null,
+  onOpenByok,
+  initialQuestionsData = null,
+  initialAnswers = {},
+  onInitialAnswerChange,
+  onGenerateInitialQuestions,
+  isGeneratingInitial = false,
+  initialQuestionsError = null,
   onOpenTemplates,
   onOpenProjects,
   projectsCount = 0,
@@ -31,11 +31,15 @@ export default function Step1IdeView({
   onNotify,
 }) {
   const charCount = prompt.length;
-  const [selectedArch, setSelectedArch] = useState('saas');
   const [isListening, setIsListening] = useState(false);
   const textareaRef = useRef(null);
 
-  const activeArchetype = STARTER_ARCHETYPES.find((a) => a.id === selectedArch) || STARTER_ARCHETYPES[0];
+  const hasByok = Boolean(byokConfig?.apiKey && byokConfig?.selectedModel);
+  const questions = initialQuestionsData?.questions || [];
+  const headline = initialQuestionsData?.headline || 'Rumuskan Ide & Konteks Aplikasi';
+  const subheadline =
+    initialQuestionsData?.subheadline ||
+    'Hubungkan API Key BYOK agar AI menyusun pertanyaan awal yang relevan untuk melengkapi dokumentasi dan handoff.';
 
   const toggleSpeechRecognition = () => {
     if (!('webkitSpeechRecognition' in window) && !('SpeechRecognition' in window)) {
@@ -71,15 +75,7 @@ export default function Step1IdeView({
     }
   };
 
-  const handleSelectArchetype = (arch) => {
-    setSelectedArch(arch.id);
-    onSelectArchetype?.(arch.label);
-    if (!prompt.trim()) {
-      setPrompt(arch.sample);
-    }
-  };
-
-  const isValid = prompt.trim().length >= 20;
+  const isValid = prompt.trim().length >= 15;
 
   const handleTextareaKeyDown = (e) => {
     if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && isValid && !isGenerating) {
@@ -89,56 +85,156 @@ export default function Step1IdeView({
   };
 
   return (
-    <div className="flex-1 w-full flex flex-col items-center justify-center px-4 py-8 sm:py-12 max-w-4xl mx-auto overflow-y-auto product-scroll">
-      {/* Center Hero Heading */}
-      <div className="text-center space-y-2.5 mb-7 max-w-xl">
+    <div className="flex-1 w-full flex flex-col items-center justify-start px-4 py-8 sm:py-10 max-w-4xl mx-auto overflow-y-auto product-scroll space-y-6">
+      {/* Center Hero Heading (Dynamic from BYOK when available) */}
+      <div className="text-center space-y-2.5 max-w-2xl">
         <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-primary/10 border border-primary/20 text-primary text-xs font-body-md font-semibold">
           <Sparkles className="w-3.5 h-3.5" />
-          <span>Tahap 1 • Ide</span>
+          <span>Tahap 1 • Discovery &amp; BYOK Harness</span>
         </div>
-        <h1 className="text-3xl sm:text-5xl font-bold tracking-tight text-on-background font-display-xl">
-          Mau bikin aplikasi apa?
+        <h1 className="text-3xl sm:text-4xl font-bold tracking-tight text-on-background font-display-xl">
+          {headline}
         </h1>
         <p className="text-sm sm:text-base text-secondary font-body-md leading-relaxed">
-          Tulis ide aplikasi Anda. Sistem akan menyusun spesifikasi dan mockup interaktif.
+          {subheadline}
         </p>
       </div>
 
-      {/* Main Textarea Container Card */}
-      <div className="w-full bg-surface-container-lowest border border-museum-gray rounded-2xl shadow-lg p-4 sm:p-6 space-y-4 focus-within:border-primary/60 transition-colors">
-        {/* Archetype Quick Pills */}
-        <div className="flex items-center justify-between gap-2 flex-wrap border-b border-museum-gray/60 pb-3">
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
-            <span className="text-xs font-body-md text-secondary shrink-0 mr-1 font-medium">Pola:</span>
-            {STARTER_ARCHETYPES.map((arch) => {
-              const isPicked = selectedArch === arch.id;
-              return (
-                <button
-                  key={arch.id}
-                  type="button"
-                  onClick={() => handleSelectArchetype(arch)}
-                  className={`flex items-center gap-1.5 min-h-[34px] px-3 py-1 rounded-lg text-xs font-body-md font-medium whitespace-nowrap transition-colors cursor-pointer ${
-                    isPicked
-                      ? 'bg-primary text-white shadow-2xs'
-                      : 'bg-surface-container border border-museum-gray text-secondary hover:text-on-background hover:bg-surface-container-high'
-                  }`}
-                >
-                  <span>{arch.label}</span>
-                </button>
-              );
-            })}
+      {/* BYOK Engine Gate / Trigger Bar */}
+      <div className="w-full bg-surface-container border border-museum-gray rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3 min-w-0">
+          <div
+            className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 border ${
+              byokConfig?.verified
+                ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                : hasByok
+                ? 'bg-amber-50 border-amber-200 text-amber-700'
+                : 'bg-surface-container-lowest border-museum-gray text-secondary'
+            }`}
+          >
+            <Key className="w-4 h-4" />
           </div>
+          <div className="min-w-0">
+            <div className="text-xs font-body-md font-bold text-on-background truncate">
+              {hasByok
+                ? `BYOK Aktif: ${byokConfig.selectedModel}`
+                : 'BYOK AI Provider Belum Terhubung'}
+            </div>
+            <div className="text-[11px] font-body-md text-secondary">
+              {byokConfig?.verified
+                ? `Terverifikasi (${byokConfig.lastLatencyMs || 0}ms) • Siap menyusun pertanyaan & dokumentasi`
+                : hasByok
+                ? 'Model tersimpan. Uji key di Pengaturan BYOK atau langsung generate pertanyaan.'
+                : 'Masukkan dan uji API Key + model AI Anda untuk membuka seluruh harness.'}
+            </div>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2 flex-wrap">
+          <button
+            type="button"
+            onClick={onOpenByok}
+            className="min-h-[36px] px-3 py-1.5 rounded-xl text-xs font-body-md font-semibold border border-museum-gray bg-surface-container-lowest text-on-background hover:border-primary/50 transition-colors cursor-pointer"
+          >
+            {hasByok ? 'Ubah / Test Key' : 'Hubungkan BYOK'}
+          </button>
 
           <button
             type="button"
-            onClick={() => setPrompt(activeArchetype.sample)}
-            className="text-xs font-body-md font-medium text-primary hover:underline cursor-pointer shrink-0"
+            disabled={isGeneratingInitial}
+            onClick={hasByok ? onGenerateInitialQuestions : onOpenByok}
+            className="flex items-center gap-1.5 min-h-[36px] px-3.5 py-1.5 rounded-xl text-xs font-body-md font-semibold bg-on-background text-white hover:bg-black transition-colors cursor-pointer disabled:opacity-60"
           >
-            Isi contoh {activeArchetype.label}
+            {isGeneratingInitial ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            ) : (
+              <RefreshCw className="w-3.5 h-3.5 text-primary" />
+            )}
+            <span>
+              {isGeneratingInitial
+                ? 'Menyusun Pertanyaan...'
+                : questions.length > 0
+                ? 'Perbarui Pertanyaan Awal'
+                : 'Generate Pertanyaan Awal via BYOK'}
+            </span>
           </button>
         </div>
+      </div>
 
-        {/* Textarea Field (16px to prevent mobile iOS zoom) */}
+      {initialQuestionsError && (
+        <div className="w-full p-3.5 rounded-xl bg-red-50 border border-red-200 text-red-800 text-xs font-body-md flex items-start gap-2">
+          <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+          <span>{initialQuestionsError}</span>
+        </div>
+      )}
+
+      {/* Dynamic Opening Questions Rendered by BYOK Model */}
+      {questions.length > 0 && (
+        <div className="w-full bg-surface-container-lowest border border-museum-gray rounded-2xl p-4 sm:p-5 space-y-4 shadow-sm">
+          <div className="flex items-center justify-between gap-2 border-b border-museum-gray/60 pb-2.5">
+            <span className="text-xs font-body-md font-bold text-on-background">
+              Pertanyaan Awal dari {initialQuestionsData?.model || 'BYOK AI'}
+            </span>
+            {initialQuestionsData?.detectedDomain && (
+              <span className="text-[11px] font-mono-code px-2 py-0.5 rounded bg-primary/10 text-primary">
+                {initialQuestionsData.detectedDomain}
+              </span>
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+            {questions.map((q) => {
+              const value = initialAnswers[q.id] || '';
+              return (
+                <div
+                  key={q.id}
+                  className="p-3.5 rounded-xl bg-surface-container border border-museum-gray space-y-2.5"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[10px] font-mono-code uppercase tracking-wide px-2 py-0.5 rounded bg-surface-container-lowest border border-museum-gray text-primary font-semibold">
+                      {q.label || q.id}
+                    </span>
+                  </div>
+                  <p className="text-xs font-body-md font-semibold text-on-background leading-snug">
+                    {q.question}
+                  </p>
+                  {Array.isArray(q.suggestedAnswers) && q.suggestedAnswers.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5">
+                      {q.suggestedAnswers.map((opt) => {
+                        const active = value === opt;
+                        return (
+                          <button
+                            key={opt}
+                            type="button"
+                            onClick={() => onInitialAnswerChange?.(q.id, opt)}
+                            className={`px-2 py-1 rounded-lg text-[11px] font-body-md border transition-colors cursor-pointer ${
+                              active
+                                ? 'bg-primary text-white border-primary font-semibold'
+                                : 'bg-surface-container-lowest border-museum-gray text-secondary hover:text-on-background'
+                            }`}
+                          >
+                            {opt}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                  <input
+                    type="text"
+                    value={value}
+                    onChange={(e) => onInitialAnswerChange?.(q.id, e.target.value)}
+                    placeholder={q.placeholder || 'Tulis jawaban spesifik...'}
+                    className="w-full px-2.5 py-1.5 rounded-lg border border-museum-gray bg-surface-container-lowest text-xs text-on-background outline-none focus:border-primary"
+                  />
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* Main Project Prompt Card */}
+      <div className="w-full bg-surface-container-lowest border border-museum-gray rounded-2xl shadow-lg p-4 sm:p-6 space-y-4 focus-within:border-primary/60 transition-colors">
         <div className="relative">
           <textarea
             ref={textareaRef}
@@ -147,7 +243,7 @@ export default function Step1IdeView({
             onChange={(e) => setPrompt(e.target.value)}
             onKeyDown={handleTextareaKeyDown}
             aria-label="Deskripsi ide aplikasi"
-            placeholder='Contoh: "Aplikasi multi-tenant SaaS untuk manajemen invoice dan reimbursement karyawan, ada verifikasi dokumen otomatis, pembayaran Midtrans, dan bot reminder WhatsApp..."'
+            placeholder="Jelaskan masalah, target pengguna, fitur inti, dan aturan bisnis aplikasi Anda..."
             className="w-full bg-transparent resize-none outline-none text-base text-on-background placeholder:text-secondary/60 font-body-md leading-relaxed"
           />
         </div>
@@ -175,15 +271,15 @@ export default function Step1IdeView({
               className="flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 rounded-xl text-xs font-body-md font-medium bg-surface-container border border-museum-gray text-secondary hover:text-on-background hover:border-on-background/40 transition-colors cursor-pointer"
             >
               <Box className="w-3.5 h-3.5 text-primary" />
-              <span>Pilih Template</span>
+              <span>Template Awal</span>
             </button>
 
             <span
               className={`text-xs font-mono-code tabular-nums ml-1 ${
-                charCount > 0 && charCount < 20 ? 'text-rose-700 font-semibold' : 'text-secondary'
+                charCount > 0 && charCount < 15 ? 'text-rose-700 font-semibold' : 'text-secondary'
               }`}
             >
-              {charCount > 0 && charCount < 20 ? `Minimal 20 karakter (${charCount}/20)` : `${charCount} karakter`}
+              {charCount > 0 && charCount < 15 ? `Minimal 15 karakter (${charCount}/15)` : `${charCount} karakter`}
             </span>
           </div>
 
@@ -197,22 +293,22 @@ export default function Step1IdeView({
                 : 'bg-museum-gray text-secondary cursor-not-allowed opacity-70'
             }`}
           >
-            <span>{isGenerating ? 'Memproses...' : 'Lanjut ke Socratic Grill'}</span>
-            <ArrowRight className="w-4 h-4" />
+            {isGenerating && <Loader2 className="w-4 h-4 animate-spin" />}
+            <span>{isGenerating ? 'Menyusun Pertanyaan Socratic...' : 'Lanjut ke Socratic Grill'}</span>
+            {!isGenerating && <ArrowRight className="w-4 h-4" />}
           </button>
         </div>
       </div>
 
-      {/* Footer Helper */}
       {projectsCount > 0 && (
-        <div className="mt-5 flex items-center justify-center text-xs font-body-md text-secondary">
+        <div className="flex items-center justify-center text-xs font-body-md text-secondary">
           <button
             type="button"
             onClick={onOpenProjects}
             className="flex items-center gap-1.5 text-primary font-medium hover:underline cursor-pointer"
           >
             <Clock className="w-3.5 h-3.5" />
-            <span>Lihat {projectsCount} proyek sebelumnya</span>
+            <span>Lihat {projectsCount} proyek tersimpan</span>
           </button>
         </div>
       )}

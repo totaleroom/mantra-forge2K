@@ -19,6 +19,8 @@ import { verifySandboxHealth } from "../lib/agentic/healthVerifier.js";
 import { applyChatPatch } from "../lib/agentic/patchEngine.js";
 import { exportToGitHub } from "../lib/agentic/githubExportEngine.js";
 import { executeIntentBrainstorm } from "../lib/agentic/intentBrainstormEngine.js";
+import { resolveOutboundBase } from "../lib/urlGuard.js";
+import { callServerLLM } from "../lib/serverLlm.js";
 export const agenticRouter = new Hono();
 // Optional auth / Guest exploration for plan and patch, strictly authenticated for sandbox build & stop
 agenticRouter.use("/api/agentic/*", async (c, next) => {
@@ -318,11 +320,15 @@ agenticRouter.post("/api/agentic/github-export", async (c) => {
 agenticRouter.post("/api/agentic/byok-verify", async (c) => {
     try {
         const body = await c.req.json().catch(() => ({}));
-        const { baseUrl, apiKey, action = "test" } = body;
+        const { baseUrl, apiKey, action = "test", model, providerId } = body;
         if (!baseUrl || typeof baseUrl !== "string" || !baseUrl.trim()) {
             return c.json({ error: "baseUrl is required and must be a valid URL string" }, 400);
         }
-        const cleanBaseUrl = baseUrl.trim().replace(/\/+$/, "");
+        const safe = resolveOutboundBase(baseUrl.trim());
+        if (!safe.ok) {
+            return c.json({ success: false, error: "Blocked URL: invalid or private address" }, 400);
+        }
+        const cleanBaseUrl = safe.base.replace(/\/+$/, "");
         const headers = {
             "User-Agent": "Mantra-Forge-BYOK-Verifier/1.0",
             Accept: "application/json",
@@ -332,6 +338,26 @@ agenticRouter.post("/api/agentic/byok-verify", async (c) => {
         }
         const startTime = Date.now();
         if (action === "test") {
+            if (model && typeof model === "string" && model.trim() && apiKey) {
+                const reply = await callServerLLM({
+                    providerId: providerId || "custom",
+                    customBase: cleanBaseUrl,
+                    apiKey: apiKey.trim(),
+                    model: model.trim(),
+                    systemPrompt: "Connectivity probe. Reply OK.",
+                    userPrompt: "OK",
+                    maxTokens: 12,
+                    temperature: 0,
+                    timeoutMs: 15000,
+                });
+                const latencyMs = Date.now() - startTime;
+                return c.json({
+                    success: true,
+                    latencyMs,
+                    reply: String(reply || "OK").slice(0, 80),
+                    message: `Inference verified (${latencyMs}ms)`,
+                });
+            }
             const targetUrl = cleanBaseUrl.endsWith("/v1") ? `${cleanBaseUrl}/models` : `${cleanBaseUrl}/v1/models`;
             const controller = new AbortController();
             const timeout = setTimeout(() => controller.abort(), 10000);

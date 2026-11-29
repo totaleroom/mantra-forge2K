@@ -12,6 +12,7 @@ import {
   Layers,
   Code2,
   Monitor,
+  Key,
 } from 'lucide-react';
 import StudioJourneySteps from './StudioJourneySteps';
 
@@ -53,6 +54,8 @@ export default function StudioHeader({
   session,
   onOpenAuth,
   onSignOut,
+  byokConfig = null,
+  onOpenByok,
 }) {
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
   const [userDropdownOpen, setUserDropdownOpen] = useState(false);
@@ -147,8 +150,35 @@ export default function StudioHeader({
         )}
       </div>
 
-      {/* Right: Mode Switcher, Projects, Export Menu, Settings, Profile */}
+      {/* Right: BYOK Status, Mode Switcher, Projects, Export Menu, Settings, Profile */}
       <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+        <button
+          type="button"
+          onClick={onOpenByok}
+          className={`flex items-center gap-1.5 min-h-[36px] px-2.5 sm:px-3 py-1 rounded-xl text-xs font-body-md font-medium transition-colors cursor-pointer border ${
+            byokConfig?.verified && byokConfig?.selectedModel
+              ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+              : byokConfig?.apiKey
+              ? 'bg-amber-50 text-amber-800 border-amber-200'
+              : 'bg-surface-container border-museum-gray text-secondary hover:text-on-background'
+          }`}
+          title="Konfigurasi & Test API Key AI BYOK"
+        >
+          <span
+            className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+              byokConfig?.verified
+                ? 'bg-emerald-600'
+                : byokConfig?.apiKey
+                ? 'bg-amber-600'
+                : 'bg-museum-gray'
+            }`}
+          />
+          <Key className="w-3.5 h-3.5 shrink-0" />
+          <span className="hidden lg:inline max-w-[120px] truncate font-mono-code text-[11px]">
+            {byokConfig?.selectedModel || 'Setup BYOK'}
+          </span>
+        </button>
+
         <button
           type="button"
           onClick={onToggleViewMode}

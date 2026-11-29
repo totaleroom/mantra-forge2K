@@ -171,3 +171,40 @@ export function buildAgentHandoffConfig(agentId, { baseUrl = '', mcpToken = '' }
     ),
   };
 }
+
+/**
+ * Build Agent Client Protocol (ACP v1) JSON-RPC + SSE connection config.
+ */
+export function buildAcpHandoffConfig({ baseUrl = '', mcpToken = '', sessionId = '' } = {}) {
+  const origin = resolveMcpOrigin(baseUrl);
+  const rpcUrl = `${origin}/api/acp`;
+  const token = String(mcpToken || '').trim() || '<YOUR_MCP_TOKEN>';
+  return {
+    protocolVersion: 1,
+    rpcUrl,
+    capabilitiesUrl: `${origin}/api/acp/capabilities`,
+    eventsUrl: sessionId ? `${origin}/api/acp/sessions/${sessionId}/events` : `${origin}/api/acp/sessions/<SESSION_ID>/events`,
+    snippet: JSON.stringify(
+      {
+        acp: {
+          protocolVersion: 1,
+          endpoint: rpcUrl,
+          capabilitiesUrl: `${origin}/api/acp/capabilities`,
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+          methods: [
+            'initialize',
+            'session/new',
+            'session/prompt',
+            'handoff/manifest',
+            'pack/read',
+            'pack/validate',
+          ],
+        },
+      },
+      null,
+      2,
+    ),
+  };
+}

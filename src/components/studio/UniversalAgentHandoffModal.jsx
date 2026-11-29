@@ -9,12 +9,13 @@ import {
   Code2,
 } from 'lucide-react';
 import StudioDialog from './ui/StudioDialog';
-import { MCP_HARNESSES, buildAgentHandoffConfig } from '../../lib/mcpHandoffConfig';
+import { MCP_HARNESSES, buildAgentHandoffConfig, buildAcpHandoffConfig } from '../../lib/mcpHandoffConfig';
 
 export default function UniversalAgentHandoffModal({
   isOpen,
   onClose,
 }) {
+  const [protocolTab, setProtocolTab] = useState('mcp');
   const [selectedAgentId, setSelectedAgentId] = useState('ag');
   const [mcpToken, setMcpToken] = useState('');
   const [tokenNote, setTokenNote] = useState('');
@@ -53,9 +54,14 @@ export default function UniversalAgentHandoffModal({
     baseUrl: apiBase,
     mcpToken,
   });
+  const acpConfig = buildAcpHandoffConfig({
+    baseUrl: apiBase,
+    mcpToken,
+  });
+  const displayedSnippet = protocolTab === 'acp' ? acpConfig.snippet : activeConfig.snippet;
 
   const handleCopy = () => {
-    navigator.clipboard.writeText(activeConfig.snippet);
+    navigator.clipboard.writeText(displayedSnippet);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
@@ -82,45 +88,81 @@ export default function UniversalAgentHandoffModal({
       }
     >
       <div className="p-5 space-y-5">
-        {/* Target Agent Selector */}
-        <div>
-          <label className="text-xs font-body-md font-semibold text-on-background mb-2 block">
-            Pilih Destination Agent Harness:
-          </label>
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-            {MCP_HARNESSES.map((agent) => {
-              const isSelected = agent.id === selectedAgentId;
-              return (
-                <button
-                  key={agent.id}
-                  type="button"
-                  onClick={() => setSelectedAgentId(agent.id)}
-                  className={`p-2.5 rounded-xl border text-left transition-colors cursor-pointer ${
-                    isSelected
-                      ? 'bg-primary/8 border-primary text-on-background shadow-2xs'
-                      : 'bg-surface-container border-museum-gray text-secondary hover:border-on-background/30 hover:text-on-background'
-                  }`}
-                >
-                  <div className="flex items-center justify-between mb-1">
-                    <span className="font-body-md text-xs font-semibold text-on-background">{agent.name}</span>
-                    {isSelected && <Check className="w-3.5 h-3.5 text-primary shrink-0" />}
-                  </div>
-                  <span className="text-[10px] font-mono-code text-primary bg-primary/10 px-1.5 py-0.5 rounded border border-primary/20 block w-max">
-                    {agent.badge}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
+        {/* Protocol Switcher */}
+        <div className="flex items-center gap-2 border-b border-museum-gray/60 pb-3">
+          <button
+            type="button"
+            onClick={() => setProtocolTab('mcp')}
+            className={`px-3 py-1.5 rounded-xl text-xs font-semibold border cursor-pointer ${
+              protocolTab === 'mcp'
+                ? 'bg-primary text-white border-primary'
+                : 'bg-surface-container border-museum-gray text-secondary'
+            }`}
+          >
+            MCP Streamable HTTP (/mcp)
+          </button>
+          <button
+            type="button"
+            onClick={() => setProtocolTab('acp')}
+            className={`px-3 py-1.5 rounded-xl text-xs font-semibold border cursor-pointer ${
+              protocolTab === 'acp'
+                ? 'bg-primary text-white border-primary'
+                : 'bg-surface-container border-museum-gray text-secondary'
+            }`}
+          >
+            ACP Protocol v1 (/api/acp)
+          </button>
         </div>
+
+        {/* Target Agent Selector */}
+        {protocolTab === 'mcp' && (
+          <div>
+            <label className="text-xs font-body-md font-semibold text-on-background mb-2 block">
+              Pilih Destination Agent Harness:
+            </label>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+              {MCP_HARNESSES.map((agent) => {
+                const isSelected = agent.id === selectedAgentId;
+                return (
+                  <button
+                    key={agent.id}
+                    type="button"
+                    onClick={() => setSelectedAgentId(agent.id)}
+                    className={`p-2.5 rounded-xl border text-left transition-colors cursor-pointer ${
+                      isSelected
+                        ? 'bg-primary/8 border-primary text-on-background shadow-2xs'
+                        : 'bg-surface-container border-museum-gray text-secondary hover:border-on-background/30 hover:text-on-background'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between mb-1">
+                      <span className="font-body-md text-xs font-semibold text-on-background">{agent.name}</span>
+                      {isSelected && <Check className="w-3.5 h-3.5 text-primary shrink-0" />}
+                    </div>
+                    <span className="text-[10px] font-mono-code text-primary bg-primary/10 px-1.5 py-0.5 rounded border border-primary/20 block w-max">
+                      {agent.badge}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         {/* Selected Agent Description */}
         <div className="bg-surface-container border border-museum-gray rounded-xl p-3 text-xs text-secondary flex items-start gap-2.5">
           <Bot className="w-4 h-4 text-primary shrink-0 mt-0.5" />
           <div className="min-w-0">
-            <p className="font-body-md font-semibold text-on-background">{activeConfig.name}</p>
-            <p className="font-body-md text-xs text-secondary mt-0.5 leading-relaxed">{activeConfig.desc}</p>
-            <p className="font-mono-code text-[11px] text-primary mt-1 break-all">{activeConfig.streamableUrl}</p>
+            <p className="font-body-md font-semibold text-on-background">
+              {protocolTab === 'acp' ? 'Mantra Forge ACP v1 Harness' : activeConfig.name}
+            </p>
+            <p className="font-body-md text-xs text-secondary mt-0.5 leading-relaxed">
+              {protocolTab === 'acp'
+                ? 'JSON-RPC 2.0 + SSE session lifecycle untuk agen yang membaca manifest handoff, validasi pack, dan prompt kontekstual.'
+                : activeConfig.desc}
+            </p>
+            <p className="font-mono-code text-[11px] text-primary mt-1 break-all">
+              {protocolTab === 'acp' ? acpConfig.rpcUrl : activeConfig.streamableUrl}
+            </p>
           </div>
         </div>
 
@@ -129,7 +171,7 @@ export default function UniversalAgentHandoffModal({
           <div className="flex items-center justify-between mb-1.5 gap-2">
             <span className="text-xs font-body-md font-medium text-secondary flex items-center gap-1.5">
               <Terminal className="w-3.5 h-3.5 text-primary shrink-0" />
-              <span>{activeConfig.instructions}</span>
+              <span>{protocolTab === 'acp' ? 'Konfigurasi JSON-RPC + SSE ACP:' : activeConfig.instructions}</span>
             </span>
             <button
               type="button"
@@ -142,7 +184,7 @@ export default function UniversalAgentHandoffModal({
           </div>
 
           <pre className="bg-surface-container border border-museum-gray rounded-xl p-3 font-mono-code text-[11px] leading-relaxed text-on-background overflow-x-auto select-all whitespace-pre">
-            {activeConfig.snippet}
+            {displayedSnippet}
           </pre>
 
           {tokenNote && (

@@ -27,7 +27,7 @@ export default function Step3InstaBoxView({
   executionLogs = [],
   studioFiles = [],
   onStudioFilesChange,
-  projectTitle = 'Live Agentic Project',
+  projectTitle = '',
   isBuilding = false,
   onBuildTrigger,
   onRestartSandbox,
@@ -37,9 +37,12 @@ export default function Step3InstaBoxView({
   onExportZip,
   onOpenUniversalHandoff,
   prompt = '',
-  detectedArchetype = 'Standard Fullstack',
+  detectedArchetype = '',
+  validation = null,
+  validationSummary = null,
+  completeness = null,
 }) {
-  const [activeSubTab, setActiveSubTab] = useState('split'); // 'split' | 'sandbox' | 'dag' | 'code'
+  const [activeSubTab, setActiveSubTab] = useState(studioFiles.length > 0 ? 'code' : 'split'); // 'split' | 'sandbox' | 'dag' | 'code'
 
   const nodeCount = blueprint?.floorplan?.nodes?.length ?? 0;
   const edgeCount = blueprint?.floorplan?.edges?.length ?? 0;
@@ -55,11 +58,23 @@ export default function Step3InstaBoxView({
           <div>
             <div className="flex items-center gap-2 flex-wrap">
               <span className="text-xs font-body-md font-bold text-on-background">
-                Tahap 3 • Live Mockup
+                Tahap 3 • Dokumentasi, Blueprint &amp; Sandbox
               </span>
+              {completeness && (
+                <span className="text-[10px] font-mono-code px-2 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-800 font-semibold">
+                  Kelengkapan {completeness.score}%
+                </span>
+              )}
+              {validationSummary && (
+                <span className="text-[10px] font-mono-code px-2 py-0.5 rounded bg-surface-container-lowest border border-museum-gray text-on-background font-semibold">
+                  Validasi {validationSummary.passed}/{validationSummary.total}
+                </span>
+              )}
             </div>
             <p className="text-xs font-body-md text-secondary mt-0.5">
-              Tinjau mockup, arsitektur, dan kode sebelum lanjut ke backend.
+              {studioFiles.length > 0
+                ? `${studioFiles.length} berkas tersintesis untuk ${projectTitle || 'proyek aktif'}.`
+                : 'Tinjau arsitektur, jalankan sintesis BYOK, atau uji sandbox.'}
             </p>
           </div>
         </div>
@@ -118,7 +133,7 @@ export default function Step3InstaBoxView({
       {/* Main Body */}
       {activeSubTab === 'code' ? (
         <div role="tabpanel" className="flex-1 w-full overflow-hidden">
-          <StudioCodeEditorView files={studioFiles} onFilesChange={onStudioFilesChange} />
+          <StudioCodeEditorView files={studioFiles} onFilesChange={onStudioFilesChange} validation={validation} />
         </div>
       ) : (
         <div role="tabpanel" className="flex-1 w-full grid grid-cols-1 lg:grid-cols-12 overflow-hidden">

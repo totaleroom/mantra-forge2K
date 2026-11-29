@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState } from 'react';
 import {
   Brain,
   Sparkles,
@@ -10,6 +10,9 @@ import {
   Database,
   FileText,
   Check,
+  Loader2,
+  AlertCircle,
+  RefreshCw,
 } from 'lucide-react';
 
 const CATEGORY_META = {
@@ -20,102 +23,56 @@ const CATEGORY_META = {
   ai: { label: 'AI & Observability', icon: Sparkles, color: 'text-rose-800', bg: 'bg-rose-50 border-rose-200' },
 };
 
-function buildDefaultPrd({ prompt, detectedArchetype, answers }) {
-  const decisionLines = Object.entries(answers)
-    .map(([k, v]) => `- ${k}: ${v}`)
-    .join('\n');
-
-  return `# PRD: ${(prompt || 'Project').slice(0, 60)}
-
-## 1. Executive Summary
-Sistem ${detectedArchetype} berbasis web fullstack.
-
-## 2. Core Features
-- Authentication & Team Role Multi-tenant
-- Dynamic Data Ingestion & Real-time State
-- Dashboard Analytics & Event Automation
-
-## 3. Architecture Decisions
-${decisionLines || '- Standard high-efficiency TypeScript/Node.js stack'}
-
-## 4. Staging Rule
-Frontend dan visual mockup diverifikasi lebih dulu di InstaBox sebelum database/backend.`;
-}
-
 export default function Step2SocraticView({
   questions = [],
+  answers = {},
+  onAnswersChange,
   prompt = '',
-  detectedArchetype = 'Standard Fullstack',
+  detectedArchetype = '',
   onBackToIde,
-  onProceedToInstaBox,
+  onRegenerateSocratic,
+  onGeneratePrd,
+  onProceedToSynthesize,
   onCompleteDeliberation,
-  generatedPrd = null,
+  generatedPrd = '',
   onPrdChange,
+  isGeneratingSocratic = false,
+  isGeneratingPrd = false,
+  isSynthesizing = false,
+  socraticError = null,
 }) {
   const [currentIndex, setCurrentIndex] = useState(0);
-  const [answers, setAnswers] = useState({});
   const [customInput, setCustomInput] = useState('');
-  const [activeTab, setActiveTab] = useState('questions'); // 'questions' | 'prd'
-  const [localPrd, setLocalPrd] = useState(generatedPrd || '');
+  const [activeTab, setActiveTab] = useState('questions');
 
-  const totalQuestions = questions.length || 10;
-  const currentQ = questions[currentIndex] || {
-    id: `q_${currentIndex + 1}`,
-    category: 'architecture',
-    question: `Kebutuhan arsitektur spesifik untuk ${detectedArchetype}?`,
-    explanation: 'Sistem membutuhkan kejelasan pola state, caching, dan boundary layanan.',
-    options: [
-      { label: 'Standard Modular Monolith', value: 'monolith', description: 'Cepat dideploy, minim overhead, cocok untuk MVP hingga 50k DAU.' },
-      { label: 'Event-Driven Async Workers', value: 'event-driven', description: 'BullMQ + Redis untuk proses berat di latar belakang.' },
-      { label: 'Edge-First Distributed', value: 'edge', description: 'Cloudflare Workers / Vercel Edge untuk latensi terendah.' },
-    ],
-  };
+  const totalQuestions = questions.length;
+  const safeIndex = totalQuestions > 0 ? Math.min(currentIndex, totalQuestions - 1) : 0;
+  const currentQ = questions[safeIndex] || null;
 
-  const catMeta = CATEGORY_META[currentQ.category] || CATEGORY_META.architecture;
+  const catMeta = CATEGORY_META[currentQ?.category] || CATEGORY_META.architecture;
   const CatIcon = catMeta.icon;
-  const progressPercent = Math.round(((currentIndex + 1) / totalQuestions) * 100);
+  const progressPercent = totalQuestions > 0 ? Math.round(((safeIndex + 1) / totalQuestions) * 100) : 0;
 
-  useEffect(() => {
-    const existing = answers[currentQ.id];
-    const isPredefined = currentQ.options?.some((o) => o.value === existing);
-    if (existing && !isPredefined) {
-      setCustomInput(existing);
-    } else {
-      setCustomInput('');
-    }
-  }, [currentIndex, currentQ, answers]);
-
-  useEffect(() => {
-    if (generatedPrd) {
-      setLocalPrd(generatedPrd);
-    }
-  }, [generatedPrd]);
+  const currentQKey = currentQ?.id || '';
+  const [prevQKey, setPrevQKey] = useState(currentQKey);
+  if (currentQKey !== prevQKey) {
+    setPrevQKey(currentQKey);
+    const existing = currentQ ? answers[currentQ.id] : '';
+    const isPredefined = currentQ?.options?.some((o) => o.value === existing);
+    setCustomInput(existing && !isPredefined ? existing : '');
+  }
 
   const handleSelectOption = (val) => {
-    setAnswers((prev) => ({ ...prev, [currentQ.id]: val }));
+    if (!currentQ) return;
+    onAnswersChange?.({ ...answers, [currentQ.id]: val });
     setCustomInput('');
   };
 
-  const synthesizePrd = useCallback(
-    (nextAnswers) => {
-      const compiled = buildDefaultPrd({
-        prompt,
-        detectedArchetype,
-        answers: nextAnswers,
-      });
-      setLocalPrd(compiled);
-      onPrdChange?.(compiled);
-    },
-    [prompt, detectedArchetype, onPrdChange]
-  );
-
-  const handleFinishGrill = () => {
-    const nextAnswers = customInput.trim()
-      ? { ...answers, [currentQ.id]: customInput.trim() }
-      : answers;
-    if (customInput.trim()) setAnswers(nextAnswers);
-    if (!localPrd.trim()) {
-      synthesizePrd(nextAnswers);
+  const handleFinishGrill = async () => {
+    let nextAnswers = answers;
+    if (currentQ && customInput.trim()) {
+      nextAnswers = { ...answers, [currentQ.id]: customInput.trim() };
+      onAnswersChange?.(nextAnswers);
     }
     onCompleteDeliberation?.({
       answers: nextAnswers,
@@ -123,28 +80,29 @@ export default function Step2SocraticView({
       prompt,
     });
     setActiveTab('prd');
+    if (!generatedPrd?.trim() && onGeneratePrd) {
+      await onGeneratePrd(nextAnswers);
+    }
   };
 
   const handleNext = () => {
-    if (customInput.trim()) {
+    if (currentQ && customInput.trim()) {
       handleSelectOption(customInput.trim());
     }
-    if (currentIndex < totalQuestions - 1) {
+    if (safeIndex < totalQuestions - 1) {
       setCurrentIndex((prev) => prev + 1);
     } else {
-      handleFinishGrill();
+      void handleFinishGrill();
     }
   };
 
   const handlePrev = () => {
-    if (currentIndex > 0) {
+    if (safeIndex > 0) {
       setCurrentIndex((prev) => prev - 1);
     }
   };
 
   const answeredCount = Object.keys(answers).length;
-  const displayPrd =
-    localPrd || buildDefaultPrd({ prompt, detectedArchetype, answers });
 
   return (
     <div className="flex-1 w-full max-w-5xl mx-auto p-4 sm:p-6 flex flex-col space-y-6 overflow-y-auto product-scroll">
@@ -153,18 +111,18 @@ export default function Step2SocraticView({
         <div className="space-y-1">
           <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-xs font-body-md font-semibold">
             <Brain className="w-3.5 h-3.5" />
-            <span>Tahap 2 • PRD & Grill</span>
+            <span>Tahap 2 • Socratic Grill &amp; PRD</span>
           </div>
           <h2 className="text-xl sm:text-2xl font-bold font-display-xl text-on-background">
-            Bedah Intent & Arsitektur
+            Bedah Arsitektur &amp; Spesifikasi Produk
           </h2>
           <p className="text-xs font-body-md text-secondary">
-            Domain terdeteksi: <strong className="text-primary font-semibold">{detectedArchetype}</strong> •{' '}
-            <span className="font-mono-code tabular-nums">{totalQuestions}</span> Pertanyaan Socratic
+            Domain: <strong className="text-primary font-semibold">{detectedArchetype || 'Menunggu analisis BYOK'}</strong> •{' '}
+            <span className="font-mono-code tabular-nums">{totalQuestions}</span> Pertanyaan Dinamis
           </p>
         </div>
 
-        {/* Accessible View Switcher Tabs */}
+        {/* View Switcher Tabs */}
         <div
           role="tablist"
           aria-label="Mode Socratic Grill"
@@ -201,217 +159,263 @@ export default function Step2SocraticView({
         </div>
       </div>
 
-      {activeTab === 'questions' ? (
-        <div
-          role="tabpanel"
-          className="bg-surface-container-lowest border border-museum-gray rounded-2xl p-4 sm:p-6 space-y-6 shadow-md"
-        >
-          {/* Progress Bar & Quick Jump Pills */}
-          <div className="space-y-2.5">
-            <div className="flex items-center justify-between text-xs font-body-md gap-2 flex-wrap">
-              <span className="text-secondary font-medium">
-                Pertanyaan <span className="font-mono-code tabular-nums font-bold text-on-background">{currentIndex + 1}</span> dari{' '}
-                <span className="font-mono-code tabular-nums">{totalQuestions}</span>
-              </span>
-              <div className="flex items-center gap-1 flex-wrap">
-                {Array.from({ length: totalQuestions }).map((_, idx) => {
-                  const qId = questions[idx]?.id || `q_${idx + 1}`;
-                  const isAnswered = !!answers[qId];
-                  const isCurrent = idx === currentIndex;
-                  return (
-                    <button
-                      key={qId}
-                      type="button"
-                      onClick={() => setCurrentIndex(idx)}
-                      aria-label={`Pertanyaan ${idx + 1}`}
-                      className={`w-6 h-6 rounded-md text-[10px] font-mono-code tabular-nums font-semibold transition-colors cursor-pointer border ${
-                        isCurrent
-                          ? 'bg-primary text-white border-primary'
-                          : isAnswered
-                          ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                          : 'bg-surface-container text-secondary border-museum-gray hover:text-on-background'
-                      }`}
-                    >
-                      {idx + 1}
-                    </button>
-                  );
-                })}
-              </div>
-              <span className="text-primary font-mono-code tabular-nums font-bold">{progressPercent}%</span>
-            </div>
-            <div className="w-full h-1.5 bg-surface-container rounded-full overflow-hidden">
-              <div
-                className="h-full bg-primary transition-[width] duration-300"
-                style={{ width: `${progressPercent}%` }}
-              />
-            </div>
+      {socraticError && (
+        <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-red-800 text-xs font-body-md flex items-center justify-between gap-3">
+          <div className="flex items-start gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+            <span>{socraticError}</span>
           </div>
-
-          {/* Current Question Body */}
-          <div className="space-y-4">
-            <div className="flex items-center gap-2">
-              <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md border text-[11px] font-body-md font-semibold ${catMeta.bg} ${catMeta.color}`}>
-                <CatIcon className="w-3 h-3" />
-                <span>{catMeta.label}</span>
-              </span>
-            </div>
-
-            <h3 className="text-lg sm:text-xl font-bold font-display-xl text-on-background leading-snug">
-              {currentQ.question}
-            </h3>
-
-            {currentQ.explanation && (
-              <p className="text-xs sm:text-sm text-secondary font-body-md leading-relaxed">
-                {currentQ.explanation}
-              </p>
-            )}
-
-            {/* Predefined Option Pills */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
-              {currentQ.options?.map((opt, oIdx) => {
-                const isSelected = answers[currentQ.id] === opt.value;
-                return (
-                  <button
-                    key={opt.value || oIdx}
-                    type="button"
-                    onClick={() => handleSelectOption(opt.value)}
-                    className={`flex flex-col text-left p-3.5 rounded-xl border transition-colors cursor-pointer ${
-                      isSelected
-                        ? 'border-primary bg-primary/8 ring-1 ring-primary/25 shadow-2xs'
-                        : 'border-museum-gray bg-surface-container hover:border-on-background/40 hover:bg-surface-container-high'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs sm:text-sm font-semibold font-body-md text-on-background">
-                        {opt.label}
-                      </span>
-                      {isSelected && <Check className="w-4 h-4 text-primary shrink-0" />}
-                    </div>
-                    {opt.description && (
-                      <span className="text-xs text-secondary font-body-md mt-1 leading-relaxed">
-                        {opt.description}
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Custom Answer Input */}
-            <div className="pt-2">
-              <label className="text-xs font-body-md font-medium text-secondary block mb-1.5">
-                Atau masukkan jawaban spesifik kamu sendiri:
-              </label>
-              <input
-                type="text"
-                value={customInput}
-                onChange={(e) => {
-                  setCustomInput(e.target.value);
-                  if (e.target.value.trim()) {
-                    setAnswers((prev) => ({ ...prev, [currentQ.id]: e.target.value.trim() }));
-                  }
-                }}
-                placeholder="Misal: Gunakan PostgreSQL dengan pgvector dan Redis cache..."
-                className="w-full bg-surface-container border border-museum-gray rounded-xl px-3.5 py-2.5 text-base sm:text-xs font-body-md text-on-background outline-none focus:border-primary"
-              />
-            </div>
-          </div>
-
-          {/* Stepper Footer Controls */}
-          <div className="flex items-center justify-between pt-4 border-t border-museum-gray/60 flex-wrap gap-2">
+          {onRegenerateSocratic && (
             <button
               type="button"
-              disabled={currentIndex === 0}
-              onClick={handlePrev}
-              className={`flex items-center gap-1.5 min-h-[38px] px-3.5 py-2 rounded-xl text-xs font-body-md font-medium border transition-colors ${
-                currentIndex > 0
-                  ? 'border-museum-gray text-secondary hover:text-on-background hover:bg-surface-container cursor-pointer'
-                  : 'border-transparent text-secondary/40 cursor-not-allowed'
-              }`}
+              onClick={onRegenerateSocratic}
+              className="px-3 py-1 rounded-lg bg-white border border-red-200 text-red-800 font-semibold cursor-pointer shrink-0"
             >
-              <ArrowLeft className="w-3.5 h-3.5" />
-              <span>Sebelumnya</span>
+              Coba Lagi
             </button>
+          )}
+        </div>
+      )}
 
+      {activeTab === 'questions' ? (
+        isGeneratingSocratic ? (
+          <div className="bg-surface-container-lowest border border-museum-gray rounded-2xl p-10 flex flex-col items-center justify-center text-center space-y-3">
+            <Loader2 className="w-7 h-7 animate-spin text-primary" />
+            <p className="text-sm font-body-md font-semibold text-on-background">
+              Model BYOK sedang menyusun pertanyaan Socratic...
+            </p>
+            <p className="text-xs text-secondary max-w-md">
+              Menganalisis ide, entitas domain, batas keamanan, dan strategi data Anda.
+            </p>
+          </div>
+        ) : !currentQ ? (
+          <div className="bg-surface-container-lowest border border-museum-gray rounded-2xl p-8 flex flex-col items-center justify-center text-center space-y-4">
+            <Brain className="w-8 h-8 text-primary" />
+            <div className="space-y-1">
+              <p className="text-sm font-body-md font-bold text-on-background">
+                Belum ada pertanyaan Socratic
+              </p>
+              <p className="text-xs text-secondary max-w-md">
+                Generate pertanyaan Socratic dari ide Anda menggunakan model AI BYOK aktif.
+              </p>
+            </div>
             <div className="flex items-center gap-2">
               <button
                 type="button"
                 onClick={onBackToIde}
-                className="min-h-[38px] px-3 py-2 rounded-xl text-xs font-body-md font-medium text-secondary hover:text-on-background cursor-pointer"
+                className="px-4 py-2 rounded-xl border border-museum-gray text-xs font-semibold text-secondary hover:text-on-background cursor-pointer"
               >
-                Ganti Ide
+                Kembali ke Tahap 1
               </button>
-
               <button
                 type="button"
-                onClick={handleNext}
-                className="flex items-center gap-2 min-h-[38px] px-5 py-2 rounded-xl text-xs font-body-md font-semibold bg-primary text-white hover:bg-primary-accent transition-colors cursor-pointer shadow-sm"
+                onClick={onRegenerateSocratic}
+                className="px-4 py-2 rounded-xl bg-primary text-white text-xs font-semibold hover:bg-primary-accent cursor-pointer"
               >
-                <span>{currentIndex === totalQuestions - 1 ? 'Sintesis PRD & Lanjut' : 'Selanjutnya'}</span>
-                <ArrowRight className="w-4 h-4" />
+                Generate via BYOK
               </button>
             </div>
           </div>
-        </div>
+        ) : (
+          <div
+            role="tabpanel"
+            className="bg-surface-container-lowest border border-museum-gray rounded-2xl p-4 sm:p-6 space-y-6 shadow-md"
+          >
+            {/* Progress Bar & Quick Jump Pills */}
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between text-xs font-body-md gap-2 flex-wrap">
+                <span className="text-secondary font-medium">
+                  Pertanyaan <span className="font-mono-code tabular-nums font-bold text-on-background">{safeIndex + 1}</span> dari{' '}
+                  <span className="font-mono-code tabular-nums">{totalQuestions}</span>
+                </span>
+                <div className="flex items-center gap-1 flex-wrap">
+                  {questions.map((q, idx) => {
+                    const isAnswered = !!answers[q.id];
+                    const isCurrent = idx === safeIndex;
+                    return (
+                      <button
+                        key={q.id || idx}
+                        type="button"
+                        onClick={() => setCurrentIndex(idx)}
+                        aria-label={`Pertanyaan ${idx + 1}`}
+                        className={`w-6 h-6 rounded-md text-[10px] font-mono-code tabular-nums font-semibold transition-colors cursor-pointer border ${
+                          isCurrent
+                            ? 'bg-primary text-white border-primary'
+                            : isAnswered
+                            ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                            : 'bg-surface-container text-secondary border-museum-gray hover:text-on-background'
+                        }`}
+                      >
+                        {idx + 1}
+                      </button>
+                    );
+                  })}
+                </div>
+                <span className="text-primary font-mono-code tabular-nums font-bold">{progressPercent}%</span>
+              </div>
+              <div className="w-full h-1.5 bg-surface-container rounded-full overflow-hidden">
+                <div
+                  className="h-full bg-primary transition-[width] duration-300"
+                  style={{ width: `${progressPercent}%` }}
+                />
+              </div>
+            </div>
+
+            {/* Current Question Body */}
+            <div className="space-y-4">
+              <div className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs font-body-md font-semibold ${catMeta.bg} ${catMeta.color}`}>
+                <CatIcon className="w-3.5 h-3.5" />
+                <span>{catMeta.label}</span>
+              </div>
+              <h3 className="text-lg sm:text-xl font-bold font-display-xl text-on-background">
+                {currentQ.question}
+              </h3>
+              {currentQ.explanation && (
+                <p className="text-xs sm:text-sm text-secondary font-body-md leading-relaxed">
+                  {currentQ.explanation}
+                </p>
+              )}
+
+              <div className="grid grid-cols-1 gap-2.5 pt-2">
+                {(currentQ.options || []).map((opt) => {
+                  const isSelected = answers[currentQ.id] === opt.value;
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => handleSelectOption(opt.value)}
+                      className={`p-3.5 rounded-xl border text-left transition-colors cursor-pointer flex items-start gap-3 ${
+                        isSelected
+                          ? 'bg-primary/8 border-primary ring-1 ring-primary/30'
+                          : 'bg-surface-container border-museum-gray hover:border-on-background/40'
+                      }`}
+                    >
+                      <div
+                        className={`w-4 h-4 rounded-full border mt-0.5 flex items-center justify-center shrink-0 ${
+                          isSelected ? 'bg-primary border-primary text-white' : 'border-museum-gray bg-surface-container-lowest'
+                        }`}
+                      >
+                        {isSelected && <Check className="w-2.5 h-2.5 stroke-[3]" />}
+                      </div>
+                      <div className="space-y-0.5">
+                        <div className="text-xs sm:text-sm font-body-md font-semibold text-on-background">
+                          {opt.label}
+                        </div>
+                        {opt.description && (
+                          <div className="text-xs text-secondary leading-relaxed">
+                            {opt.description}
+                          </div>
+                        )}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="pt-2">
+                <label className="text-xs font-body-md font-medium text-secondary block mb-1.5">
+                  Atau tulis keputusan khusus:
+                </label>
+                <input
+                  type="text"
+                  value={customInput}
+                  onChange={(e) => setCustomInput(e.target.value)}
+                  placeholder="Contoh: Gunakan PostgreSQL multi-tenant + Redis queue..."
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-museum-gray bg-surface-container text-xs sm:text-sm text-on-background outline-none focus:border-primary"
+                />
+              </div>
+            </div>
+
+            {/* Footer Controls */}
+            <div className="pt-4 border-t border-museum-gray/60 flex items-center justify-between gap-3 flex-wrap">
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={safeIndex === 0 ? onBackToIde : handlePrev}
+                  className="flex items-center gap-1.5 min-h-[38px] px-3.5 py-2 rounded-xl border border-museum-gray bg-surface-container-lowest text-xs font-semibold text-secondary hover:text-on-background cursor-pointer"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                  <span>{safeIndex === 0 ? 'Tahap 1' : 'Sebelumnya'}</span>
+                </button>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleFinishGrill}
+                  className="min-h-[38px] px-3.5 py-2 rounded-xl border border-museum-gray bg-surface-container text-xs font-semibold text-on-background hover:border-primary/40 cursor-pointer"
+                >
+                  Langsung ke PRD
+                </button>
+                <button
+                  type="button"
+                  onClick={handleNext}
+                  className="flex items-center gap-1.5 min-h-[38px] px-4 py-2 rounded-xl bg-primary text-white text-xs font-semibold hover:bg-primary-accent cursor-pointer"
+                >
+                  <span>{safeIndex < totalQuestions - 1 ? 'Berikutnya' : 'Susun PRD via BYOK'}</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+          </div>
+        )
       ) : (
-        /* PRD Document Preview */
         <div
           role="tabpanel"
           className="bg-surface-container-lowest border border-museum-gray rounded-2xl p-4 sm:p-6 space-y-4 shadow-md"
         >
-          <div className="flex items-center justify-between border-b border-museum-gray/60 pb-3 flex-wrap gap-2">
-            <div className="flex items-center gap-2">
-              <FileText className="w-4 h-4 text-primary" />
-              <span className="text-xs sm:text-sm font-body-md font-semibold text-on-background">
-                Dokumen PRD
-              </span>
+          <div className="flex items-center justify-between gap-2 flex-wrap border-b border-museum-gray/60 pb-3">
+            <div>
+              <h3 className="text-sm font-body-md font-bold text-on-background">
+                Product Requirements Document (PRD)
+              </h3>
+              <p className="text-xs text-secondary">
+                Disusun oleh model BYOK dan siap diubah sebelum sintesis seluruh paket dokumentasi dan handoff.
+              </p>
             </div>
-            <div className="flex items-center gap-3">
-              <button
-                type="button"
-                onClick={() => synthesizePrd(answers)}
-                className="text-xs font-body-md font-medium text-secondary hover:text-on-background cursor-pointer"
-              >
-                Perbarui PRD dari Jawaban
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveTab('questions')}
-                className="text-xs font-body-md font-semibold text-primary hover:underline cursor-pointer"
-              >
-                Ubah Jawaban Grill
-              </button>
-            </div>
+            <button
+              type="button"
+              disabled={isGeneratingPrd}
+              onClick={() => onGeneratePrd?.(answers)}
+              className="flex items-center gap-1.5 min-h-[34px] px-3 py-1.5 rounded-xl border border-museum-gray bg-surface-container text-xs font-semibold text-on-background hover:border-primary/40 cursor-pointer disabled:opacity-60"
+            >
+              {isGeneratingPrd ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5 text-primary" />}
+              <span>{isGeneratingPrd ? 'Menyusun PRD...' : 'Generate / Regenerasi PRD via BYOK'}</span>
+            </button>
           </div>
 
-          <textarea
-            rows={12}
-            value={displayPrd}
-            onChange={(e) => {
-              setLocalPrd(e.target.value);
-              onPrdChange?.(e.target.value);
-            }}
-            aria-label="Dokumen PRD"
-            className="w-full bg-surface-container border border-museum-gray rounded-xl p-3.5 text-xs font-mono-code text-on-background leading-relaxed outline-none focus:border-primary"
-          />
+          {isGeneratingPrd ? (
+            <div className="py-12 flex flex-col items-center justify-center text-center space-y-2">
+              <Loader2 className="w-6 h-6 animate-spin text-primary" />
+              <p className="text-xs font-medium text-secondary">Menyusun PRD Markdown dari hasil diskusi...</p>
+            </div>
+          ) : (
+            <textarea
+              rows={14}
+              value={generatedPrd}
+              onChange={(e) => onPrdChange?.(e.target.value)}
+              placeholder="Klik Generate / Regenerasi PRD via BYOK atau tulis PRD Markdown Anda..."
+              className="w-full p-4 rounded-xl border border-museum-gray bg-surface-container font-mono-code text-xs leading-relaxed text-on-background outline-none focus:border-primary"
+            />
+          )}
 
-          <div className="flex items-center justify-between pt-2 flex-wrap gap-2">
+          <div className="pt-2 flex items-center justify-between gap-3 flex-wrap">
             <button
               type="button"
               onClick={() => setActiveTab('questions')}
-              className="flex items-center gap-1.5 min-h-[38px] px-3 py-2 rounded-xl text-xs font-body-md font-medium text-secondary hover:text-on-background cursor-pointer"
+              className="min-h-[38px] px-4 py-2 rounded-xl border border-museum-gray text-xs font-semibold text-secondary hover:text-on-background cursor-pointer"
             >
-              <ArrowLeft className="w-3.5 h-3.5" />
-              <span>Kembali ke Kuesioner</span>
+              Kembali ke Pertanyaan
             </button>
-
             <button
               type="button"
-              onClick={onProceedToInstaBox}
-              className="flex items-center gap-2 min-h-[40px] px-6 py-2 rounded-xl text-xs sm:text-sm font-body-md font-semibold bg-primary text-white hover:bg-primary-accent transition-colors cursor-pointer shadow-sm"
+              disabled={isSynthesizing}
+              onClick={onProceedToSynthesize}
+              className="flex items-center gap-2 min-h-[40px] px-5 py-2 rounded-xl bg-primary text-white text-xs sm:text-sm font-semibold hover:bg-primary-accent cursor-pointer disabled:opacity-60 shadow-sm"
             >
-              <span>Lanjut ke InstaBox Mockup (Tahap 3)</span>
-              <ArrowRight className="w-4 h-4" />
+              {isSynthesizing && <Loader2 className="w-4 h-4 animate-spin" />}
+              <span>{isSynthesizing ? 'Mensintesis Dokumentasi & Handoff...' : 'Sintesis Dokumentasi & Handoff'}</span>
+              {!isSynthesizing && <ArrowRight className="w-4 h-4" />}
             </button>
           </div>
         </div>

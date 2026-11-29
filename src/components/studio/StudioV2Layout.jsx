@@ -24,7 +24,7 @@ import ProjectsHistoryModal from './ProjectsHistoryModal';
 import ByokConfigModal from './ByokConfigModal';
 import StackParameterDrawer from './StackParameterDrawer';
 import { IntentBrainstormDock } from './IntentBrainstormDock';
-import StudioCodeEditorView, { DEFAULT_STUDIO_FILES } from './StudioCodeEditorView';
+import StudioCodeEditorView from './StudioCodeEditorView';
 import StudioJourneySteps from './StudioJourneySteps';
 import StudioHeader from './StudioHeader';
 import StudioToast from './ui/StudioToast';
@@ -38,11 +38,16 @@ const SettingsModal = lazy(() => import('../SettingsModal/SettingsModal'));
 
 import { authClient } from '../../lib/auth-client';
 import {
-  STUDIO_MODELS,
   SLASH_COMMANDS,
   INTENT_TAGS,
-  INITIAL_DEMO_BLUEPRINT,
 } from '../../data/studioV2Constants';
+import {
+  loadByokConfig,
+  saveByokConfig,
+  toByokPayload,
+} from '../../lib/byokClient';
+
+const nowMs = () => Date.now();
 
 export default function StudioV2Layout({ onNavigateHome, onNavigateLanding }) {
   // Auth state
@@ -89,10 +94,21 @@ export default function StudioV2Layout({ onNavigateHome, onNavigateLanding }) {
   const [maxReachedStep, setMaxReachedStep] = useState(1);
   const [viewMode, setViewMode] = useState('sequence'); // 'sequence' | 'workbench'
   const [universalHandoffOpen, setUniversalHandoffOpen] = useState(false);
-  const [detectedArchetype, setDetectedArchetype] = useState('Enterprise Project Tracker & CPM');
+  const [detectedArchetype, setDetectedArchetype] = useState('');
+  const [initialQuestionsData, setInitialQuestionsData] = useState(null);
+  const [initialAnswers, setInitialAnswers] = useState({});
+  const [isGeneratingInitial, setIsGeneratingInitial] = useState(false);
+  const [initialQuestionsError, setInitialQuestionsError] = useState(null);
   const [grillQuestions, setGrillQuestions] = useState([]);
+  const [socraticAnswers, setSocraticAnswers] = useState({});
+  const [socraticError, setSocraticError] = useState(null);
   const [isBrainstorming, setIsBrainstorming] = useState(false);
-  const [generatedPrd, setGeneratedPrd] = useState(null);
+  const [isGeneratingPrd, setIsGeneratingPrd] = useState(false);
+  const [generatedPrd, setGeneratedPrd] = useState('');
+  const [validationResults, setValidationResults] = useState(null);
+  const [validationSummary, setValidationSummary] = useState(null);
+  const [completeness, setCompleteness] = useState(null);
+  const [synthesizedTasks, setSynthesizedTasks] = useState([]);
 
   const goToStep = (step) => {
     const s = Math.max(1, Math.min(4, step));
@@ -120,37 +136,184 @@ export default function StudioV2Layout({ onNavigateHome, onNavigateLanding }) {
     return () => window.removeEventListener('popstate', onPop);
   }, []);
 
-  const handleProceedFromStep1ToSocratic = async () => {
-    if (!prompt.trim() || prompt.length < 20) return;
-    setIsBrainstorming(true);
+  const requireByokOrOpenModal = () => {
+    const payload = toByokPayload(byokConfig);
+    if (!payload) {
+      notify('Hubungkan & uji API Key BYOK Anda terlebih dahulu.', 'warning');
+      setByokModalOpen(true);
+      return null;
+    }
+    return payload;
+  };
+
+  const handleGenerateInitialQuestions = async () => {
+    const byokPayload = requireByokOrOpenModal();
+    if (!byokPayload || isGeneratingInitial) return;
+
+    setIsGeneratingInitial(true);
+    setInitialQuestionsError(null);
     try {
-      const res = await fetch('/api/agentic/brainstorm', {
+      const res = await fetch('/api/studio/initial-questions', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ prompt: prompt.trim() }),
+        body: JSON.stringify({
+          idea: prompt.trim(),
+          byok: byokPayload,
+        }),
       });
-      if (res.ok) {
-        const d = await res.json();
-        if (d.detectedArchetype) setDetectedArchetype(d.detectedArchetype);
-        if (d.grillQuestions && d.grillQuestions.length > 0) {
-          setGrillQuestions(d.grillQuestions);
-        }
-        if (d.refinedIntent) {
-          setPrompt(d.refinedIntent);
-        }
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        throw new Error(data.error || 'Gagal menyusun pertanyaan awal dari model BYOK');
       }
-    } catch (e) {
-      console.warn('Brainstorm error:', e);
+      setInitialQuestionsData(data);
+      if (data.detectedDomain) {
+        setDetectedArchetype(data.detectedDomain);
+      }
+      setExecutionLogs((prev) => [
+        ...prev,
+        `[BYOK Discovery] Generated ${data.questions?.length || 0} opening questions via ${data.model} (${data.latencyMs || 0}ms).`,
+      ]);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setInitialQuestionsError(msg);
+      notify(msg, 'error');
     } finally {
-      setIsBrainstorming(false);
-      goToStep(2);
+      setIsGeneratingInitial(false);
     }
   };
 
-  const handleProceedFromStep2ToInstaBox = async () => {
+  const handleProceedFromStep1ToSocratic = async () => {
+    if (!prompt.trim() || prompt.trim().length < 15) return;
+    const byokPayload = requireByokOrOpenModal();
+    if (!byokPayload) return;
+
+    setIsBrainstorming(true);
+    setSocraticError(null);
+    goToStep(2);
+
+    try {
+      const res = await fetch('/api/studio/socratic', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          prompt: prompt.trim(),
+          initialAnswers,
+          byok: byokPayload,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        throw new Error(data.error || 'Gagal menghasilkan pertanyaan Socratic');
+      }
+      if (data.projectName && !projectTitle.trim()) {
+        setProjectTitle(data.projectName);
+      }
+      if (data.detectedArchetype) {
+        setDetectedArchetype(data.detectedArchetype);
+      }
+      if (data.refinedIntent) {
+        setPrompt(data.refinedIntent);
+      }
+      setGrillQuestions(data.questions || []);
+      setExecutionLogs((prev) => [
+        ...prev,
+        `[BYOK Socratic] Synthesized ${data.questions?.length || 0} questions via ${data.model} (${data.latencyMs || 0}ms).`,
+      ]);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setSocraticError(msg);
+      notify(msg, 'error');
+    } finally {
+      setIsBrainstorming(false);
+    }
+  };
+
+  const handleGeneratePrd = async (answersOverride) => {
+    const byokPayload = requireByokOrOpenModal();
+    if (!byokPayload || isGeneratingPrd) return;
+
+    setIsGeneratingPrd(true);
+    try {
+      const res = await fetch('/api/studio/prd', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          prompt: prompt.trim(),
+          projectName: projectTitle.trim() || undefined,
+          detectedArchetype: detectedArchetype || undefined,
+          socraticAnswers: answersOverride || socraticAnswers,
+          byok: byokPayload,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        throw new Error(data.error || 'Gagal menyusun PRD');
+      }
+      setGeneratedPrd(data.prd || '');
+      notify('PRD Markdown berhasil disusun oleh model BYOK.', 'success');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      notify(msg, 'error');
+    } finally {
+      setIsGeneratingPrd(false);
+    }
+  };
+
+  const handleSynthesizeHandoff = async () => {
+    const byokPayload = requireByokOrOpenModal();
+    if (!byokPayload || isBuilding) return;
+
+    setIsBuilding(true);
+    setCurrentPhase('planning');
+    setErrorMessage(null);
     goToStep(3);
-    if (!previewUrl || previewUrl.includes('mock')) {
-      handleAutonomousBuild();
+
+    try {
+      const res = await fetch('/api/studio/synthesize', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({
+          prompt: prompt.trim(),
+          projectName: projectTitle.trim() || undefined,
+          prd: generatedPrd,
+          socraticAnswers: { ...initialAnswers, ...socraticAnswers },
+          stackPreferences: {
+            frontend: selectedFrontend,
+            api: selectedApi,
+            databases: selectedDatabases,
+            auth: selectedAuth,
+            appType: selectedAppType,
+            scale: selectedScale,
+          },
+          byok: byokPayload,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        throw new Error(data.error || 'Gagal mensintesis dokumentasi dan handoff');
+      }
+
+      if (data.projectName) setProjectTitle(data.projectName);
+      if (data.detectedArchetype) setDetectedArchetype(data.detectedArchetype);
+      if (data.blueprint) setBlueprint(data.blueprint);
+      if (Array.isArray(data.files)) setStudioFiles(data.files);
+      if (data.validation) setValidationResults(data.validation);
+      if (data.validationSummary) setValidationSummary(data.validationSummary);
+      if (data.completeness) setCompleteness(data.completeness);
+      if (Array.isArray(data.tasks)) setSynthesizedTasks(data.tasks);
+      if (Array.isArray(data.logs)) {
+        setExecutionLogs((prev) => [...prev, ...data.logs]);
+      }
+      setCurrentPhase('idle');
+      notify(`Sintesis selesai (${data.files?.length || 0} berkas, kelengkapan ${data.completeness?.score || 0}%).`, 'success');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setCurrentPhase('error');
+      setErrorMessage(msg);
+      notify(msg, 'error');
+    } finally {
+      setIsBuilding(false);
     }
   };
 
@@ -217,72 +380,43 @@ export default function StudioV2Layout({ onNavigateHome, onNavigateLanding }) {
   // Model state & BYOK Engine
   const [settingsModalOpen, setSettingsModalOpen] = useState(false);
   const [byokModalOpen, setByokModalOpen] = useState(false);
-  const [byokConfig, setByokConfig] = useState(() => {
-    try {
-      return JSON.parse(localStorage.getItem('mantra_byok_config') || 'null');
-    } catch {
-      return null;
-    }
-  });
+  const [byokConfig, setByokConfig] = useState(() => loadByokConfig());
 
-  const availableModels = useMemo(() => {
-    if (!byokConfig?.models || byokConfig.models.length === 0) {
-      return [];
-    }
-    const providerName = byokConfig.baseUrl?.includes('openai')
-      ? 'OpenAI Direct'
-      : byokConfig.baseUrl?.includes('openrouter')
-      ? 'OpenRouter'
-      : byokConfig.baseUrl?.includes('groq')
-      ? 'Groq Cloud'
-      : byokConfig.baseUrl?.includes('deepseek')
-      ? 'DeepSeek'
-      : byokConfig.baseUrl?.includes('localhost') || byokConfig.baseUrl?.includes('11434')
-      ? 'Localhost / Ollama'
-      : 'Custom BYOK';
+  const availableModels = !byokConfig?.models || byokConfig.models.length === 0
+    ? []
+    : byokConfig.models.map((mId) => ({
+        id: mId,
+        name: mId,
+        provider: byokConfig.providerId ? byokConfig.providerId.toUpperCase() : 'BYOK',
+        badge: byokConfig.verified ? 'Verified' : 'BYOK',
+        tag: 'Remote Model',
+        isByok: true,
+      }));
 
-    return byokConfig.models.map((mId) => ({
-      id: mId,
-      name: mId,
-      provider: providerName,
-      badge: 'Live Connected',
-      tag: 'Verified Remote',
-      isByok: true,
-    }));
-  }, [byokConfig]);
-
-  const [selectedModel, setSelectedModel] = useState(() => {
-    try {
-      const saved = JSON.parse(localStorage.getItem('mantra_byok_config') || 'null');
-      if (saved?.selectedModel) return saved.selectedModel;
-      if (saved?.models?.[0]) return saved.models[0];
-    } catch {}
-    return '';
-  });
+  const [selectedModel, setSelectedModel] = useState(() => loadByokConfig()?.selectedModel || '');
   const [modelDropdownOpen, setModelDropdownOpen] = useState(false);
 
   const handleApplyByok = (newConfig) => {
-    setByokConfig(newConfig);
-    if (newConfig?.selectedModel) {
-      setSelectedModel(newConfig.selectedModel);
-    } else if (newConfig?.models?.length > 0) {
-      setSelectedModel(newConfig.models[0]);
+    const normalized = saveByokConfig(newConfig);
+    setByokConfig(normalized);
+    if (normalized?.selectedModel) {
+      setSelectedModel(normalized.selectedModel);
+    } else if (normalized?.models?.length > 0) {
+      setSelectedModel(normalized.models[0]);
     } else {
       setSelectedModel('');
     }
     setExecutionLogs((prev) => [
       ...prev,
-      newConfig
-        ? `[BYOK] Applied custom endpoint (${newConfig.baseUrl}) with ${newConfig.models?.length || 0} models reflected.`
-        : `[BYOK] Reset to offline/disconnected state.`,
+      normalized
+        ? `[BYOK] Connected ${normalized.providerId} (${normalized.selectedModel || 'no model'}).`
+        : `[BYOK] Configuration cleared.`,
     ]);
   };
 
-  // Project title & prompt
-  const [projectTitle, setProjectTitle] = useState('Telemetry SaaS Platform');
-  const [prompt, setPrompt] = useState(
-    'Build a high-performance modern telemetry SaaS dashboard with real-time health checks, SQLite WAL persistence, and Better-Auth HMAC session security.'
-  );
+  // Project title & prompt (clean non-dummy defaults)
+  const [projectTitle, setProjectTitle] = useState('');
+  const [prompt, setPrompt] = useState('');
   const [slashMenuOpen, setSlashMenuOpen] = useState(false);
   const [slashQuery, setSlashQuery] = useState('');
   const promptInputRef = useRef(null);
@@ -299,18 +433,16 @@ export default function StudioV2Layout({ onNavigateHome, onNavigateLanding }) {
   const [selectedStyling, setSelectedStyling] = useState('tailwind');
   const [selectedIde, setSelectedIde] = useState('universal');
 
-  // Project Files (In-browser code editor & handoff)
-  const [studioFiles, setStudioFiles] = useState(DEFAULT_STUDIO_FILES);
+  // Project Files (populated dynamically by synthesis)
+  const [studioFiles, setStudioFiles] = useState([]);
 
-  // Blueprint & Contract State
-  const [blueprint, setBlueprint] = useState(INITIAL_DEMO_BLUEPRINT);
+  // Blueprint & Contract State (populated dynamically by synthesis)
+  const [blueprint, setBlueprint] = useState(null);
 
   // Agent Pipeline Execution State
   const [currentPhase, setCurrentPhase] = useState('idle'); // 'idle' | 'planning' | 'scaffolding' | 'verifying' | 'running' | 'error'
   const [stepTimes, setStepTimes] = useState({});
-  const [executionLogs, setExecutionLogs] = useState([
-    '[Studio V2] Unified Agentic Engine initialized. InstaBox sandbox allocator ready.',
-  ]);
+  const [executionLogs, setExecutionLogs] = useState([]);
   const [errorMessage, setErrorMessage] = useState(null);
 
   // Sandbox State
@@ -576,7 +708,7 @@ export default function StudioV2Layout({ onNavigateHome, onNavigateLanding }) {
     setErrorMessage(null);
     setHealthStatus('booting');
 
-    const startTime = Date.now();
+    const startTime = nowMs();
     setExecutionLogs((prev) => [
       ...prev,
       `[Agentic] POST /api/agentic/plan — Synthesizing floorplan schema for: "${prompt.slice(0, 40)}..."`,
@@ -611,7 +743,7 @@ export default function StudioV2Layout({ onNavigateHome, onNavigateLanding }) {
         throw new Error(data.error || 'Failed to synthesize blueprint plan');
       }
 
-      const duration = `${Date.now() - startTime}ms`;
+      const duration = `${nowMs() - startTime}ms`;
       setStepTimes((prev) => ({ ...prev, planning: duration }));
       setBlueprint(data.blueprint);
       setCurrentPhase('idle');
@@ -638,7 +770,7 @@ export default function StudioV2Layout({ onNavigateHome, onNavigateLanding }) {
     setErrorMessage(null);
     setHealthStatus('booting');
 
-    const startTotal = Date.now();
+    const startTotal = nowMs();
     setCurrentPhase('planning');
 
     setExecutionLogs((prev) => [
@@ -648,13 +780,12 @@ export default function StudioV2Layout({ onNavigateHome, onNavigateLanding }) {
 
     try {
       // Step: Planning
-      const tPlanStart = Date.now();
+      const tPlanStart = nowMs();
       setCurrentPhase('planning');
-      await new Promise((r) => setTimeout(r, 180));
-      setStepTimes((prev) => ({ ...prev, planning: `${Date.now() - tPlanStart}ms` }));
+      setStepTimes((prev) => ({ ...prev, planning: `${nowMs() - tPlanStart}ms` }));
 
       // Step: Scaffolding
-      const tScaffoldStart = Date.now();
+      const tScaffoldStart = nowMs();
       setCurrentPhase('scaffolding');
       setExecutionLogs((prev) => [
         ...prev,
@@ -685,7 +816,7 @@ export default function StudioV2Layout({ onNavigateHome, onNavigateLanding }) {
 
       setStepTimes((prev) => ({
         ...prev,
-        scaffolding: `${Date.now() - tScaffoldStart}ms`,
+        scaffolding: `${nowMs() - tScaffoldStart}ms`,
       }));
 
       // Update in-browser code editor files if returned by API or fetch from sandbox workspace
@@ -720,16 +851,15 @@ export default function StudioV2Layout({ onNavigateHome, onNavigateLanding }) {
       }
 
       // Step: Verification
-      const tVerifyStart = Date.now();
+      const tVerifyStart = nowMs();
       setCurrentPhase('verifying');
       setExecutionLogs((prev) => [
         ...prev,
         `[Verifying] Running TypeScript AST validator & syntax checks...`,
       ]);
-      await new Promise((r) => setTimeout(r, 220));
       setStepTimes((prev) => ({
         ...prev,
-        verifying: `${Date.now() - tVerifyStart}ms`,
+        verifying: `${nowMs() - tVerifyStart}ms`,
       }));
 
       // Step: Running
@@ -738,7 +868,7 @@ export default function StudioV2Layout({ onNavigateHome, onNavigateLanding }) {
       setPreviewUrl(data.previewUrl || `https://${data.sandboxId}.sandboxes.mantraroom.my.id`);
       setHealthStatus('healthy');
 
-      const totalDuration = `${Date.now() - startTotal}ms`;
+      const totalDuration = `${nowMs() - startTotal}ms`;
       setExecutionLogs((prev) => [
         ...prev,
         `[Ready] InstaBox allocated at ${data.previewUrl || data.sandboxId} (total: ${totalDuration}).`,
@@ -866,6 +996,8 @@ export default function StudioV2Layout({ onNavigateHome, onNavigateLanding }) {
         session={session}
         onOpenAuth={() => setAuthModalOpen(true)}
         onSignOut={handleSignOut}
+        byokConfig={byokConfig}
+        onOpenByok={() => setByokModalOpen(true)}
       />
 
       {/* Mobile Navigation Bar (Stepper in Guided Sequence OR Tabs in Workbench) */}
@@ -917,8 +1049,14 @@ export default function StudioV2Layout({ onNavigateHome, onNavigateLanding }) {
             <Step1IdeView
               prompt={prompt}
               setPrompt={setPrompt}
-              detectedArchetype={detectedArchetype}
-              onSelectArchetype={(arch) => setDetectedArchetype(arch)}
+              byokConfig={byokConfig}
+              onOpenByok={() => setByokModalOpen(true)}
+              initialQuestionsData={initialQuestionsData}
+              initialAnswers={initialAnswers}
+              onInitialAnswerChange={(id, val) => setInitialAnswers((prev) => ({ ...prev, [id]: val }))}
+              onGenerateInitialQuestions={handleGenerateInitialQuestions}
+              isGeneratingInitial={isGeneratingInitial}
+              initialQuestionsError={initialQuestionsError}
               onOpenTemplates={() => setTemplatesModalOpen(true)}
               onOpenProjects={() => setProjectsHistoryOpen(true)}
               projectsCount={projectsCount}
@@ -931,19 +1069,26 @@ export default function StudioV2Layout({ onNavigateHome, onNavigateLanding }) {
           {currentStep === 2 && (
             <Step2SocraticView
               questions={grillQuestions}
+              answers={socraticAnswers}
+              onAnswersChange={setSocraticAnswers}
               prompt={prompt}
               detectedArchetype={detectedArchetype}
               onBackToIde={() => goToStep(1)}
-              onProceedToInstaBox={handleProceedFromStep2ToInstaBox}
+              onRegenerateSocratic={handleProceedFromStep1ToSocratic}
+              onGeneratePrd={handleGeneratePrd}
+              onProceedToSynthesize={handleSynthesizeHandoff}
               onCompleteDeliberation={(delib) => {
                 setExecutionLogs((prev) => [
                   ...prev,
-                  `[Socratic Grill] Deliberation recorded for ${delib.archetype}.`,
+                  `[Socratic Grill] Deliberation recorded for ${delib.archetype || 'project'}.`,
                 ]);
               }}
               generatedPrd={generatedPrd}
               onPrdChange={setGeneratedPrd}
-              isDeliberating={isBuilding}
+              isGeneratingSocratic={isBrainstorming}
+              isGeneratingPrd={isGeneratingPrd}
+              isSynthesizing={isBuilding}
+              socraticError={socraticError}
             />
           )}
 
@@ -967,16 +1112,18 @@ export default function StudioV2Layout({ onNavigateHome, onNavigateLanding }) {
               onOpenUniversalHandoff={() => setUniversalHandoffOpen(true)}
               prompt={prompt}
               detectedArchetype={detectedArchetype}
+              validation={validationResults}
+              validationSummary={validationSummary}
+              completeness={completeness}
             />
           )}
 
           {currentStep === 4 && (
             <Step4TasksHandoffView
-              planId={activeProjectId || 'pack_live'}
               projectTitle={projectTitle}
-              blueprint={blueprint}
-              prompt={prompt}
-              detectedArchetype={detectedArchetype}
+              synthesizedTasks={synthesizedTasks}
+              completeness={completeness}
+              byokConfig={byokConfig}
               onBackToInstaBox={() => goToStep(3)}
               onOpenUniversalHandoff={() => setUniversalHandoffOpen(true)}
               onExportGithub={() => setGithubExportOpen(true)}
@@ -1346,6 +1493,7 @@ export default function StudioV2Layout({ onNavigateHome, onNavigateLanding }) {
               <StudioCodeEditorView
                 files={studioFiles}
                 onFilesChange={setStudioFiles}
+                validation={validationResults}
               />
             )}
 
