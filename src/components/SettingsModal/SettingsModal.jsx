@@ -73,6 +73,23 @@ export default function SettingsModal({
   // MCP States
   const [mcpToken, setMcpToken] = useState('');
   const [mcpConnectionUrl, setMcpConnectionUrl] = useState('');
+  const [mcpStreamableUrl, setMcpStreamableUrl] = useState('');
+  // Fallback keeps the recommended URL usable immediately after a token is
+  // generated (the generate handler intentionally remains untouched).
+  const streamableUrlValue = mcpStreamableUrl || (mcpToken
+    ? `${API_BASE.startsWith('http') ? API_BASE : window.location.origin}/api/mcp/http`
+    : '');
+  const streamableSnippet = `{
+  "mcpServers": {
+    "mantra-forge": {
+      "type": "http",
+      "url": "${streamableUrlValue || '/api/mcp/http'}",
+      "headers": {
+        "x-mcp-token": "<YOUR_TOKEN>"
+      }
+    }
+  }
+}`;
   const [mcpEligible, setMcpEligible] = useState(false);
   const [mcpLoading, setMcpLoading] = useState(false);
   const [mcpError, setMcpError] = useState('');
@@ -93,6 +110,7 @@ export default function SettingsModal({
       setMcpEligible(data.eligible);
       setMcpToken(data.mcpToken || '');
       setMcpConnectionUrl(data.connectionUrl || '');
+      setMcpStreamableUrl(data.streamableUrl || '');
     } catch (err) {
       setMcpError(err.message);
     } finally {
@@ -2668,45 +2686,155 @@ export default function SettingsModal({
                           </div>
                         </div>
 
-                        {/* Connection URL Input Row */}
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                          <label style={{ fontSize: 11, fontFamily: C.mono, color: C.outline }}>SSE CONNECTION URL</label>
-                          <div style={{ display: 'flex', gap: 8 }}>
-                            <input
-                              type="text"
-                              readOnly
-                              value={mcpConnectionUrl}
-                              style={{
-                                flex: 1,
-                                padding: '10px 14px',
-                                borderRadius: 8,
-                                border: `1px solid ${C.outlineVar}66`,
-                                background: C.white,
+                        {/* Connection Section — Streamable HTTP first (recommended) */}
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                          {/* Streamable HTTP (recommended) */}
+                          <div style={{
+                            border: `1px solid ${C.green}55`,
+                            borderRadius: 10,
+                            padding: 14,
+                            background: `${C.green}0a`,
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: 12
+                          }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                              <span style={{ fontSize: 15 }}>⚡</span>
+                              <strong style={{ fontFamily: C.head, fontSize: 13, fontWeight: 700, color: C.navy }}>
+                                Streamable HTTP (recommended)
+                              </strong>
+                              <span style={{
+                                fontSize: 9,
                                 fontFamily: C.mono,
-                                fontSize: 12,
-                                color: C.onSurf,
-                                outline: 'none'
-                              }}
-                            />
-                            <button
-                              onClick={() => {
-                                navigator.clipboard.writeText(mcpConnectionUrl);
-                                alert('SSE connection URL copied to clipboard!');
-                              }}
-                              style={{
-                                padding: '0 12px',
-                                border: `1px solid ${C.outlineVar}66`,
+                                fontWeight: 700,
+                                background: `${C.green}22`,
+                                color: C.green,
+                                padding: '2px 6px',
+                                borderRadius: 5
+                              }}>
+                                NEW
+                              </span>
+                            </div>
+
+                            {/* Copyable client snippet — first thing in the connection section */}
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                                <label style={{ fontSize: 11, fontFamily: C.mono, color: C.outline }}>CLIENT CONFIG (STREAMABLE HTTP)</label>
+                                <button
+                                  onClick={() => {
+                                    navigator.clipboard.writeText(streamableSnippet);
+                                    alert('Streamable HTTP client config copied to clipboard!');
+                                  }}
+                                  style={{
+                                    padding: '4px 10px',
+                                    border: `1px solid ${C.outlineVar}66`,
+                                    borderRadius: 8,
+                                    background: C.white,
+                                    cursor: 'pointer',
+                                    fontSize: 11,
+                                    fontWeight: 500,
+                                    fontFamily: C.body,
+                                    color: C.onSurfVar
+                                  }}
+                                >
+                                  Copy config
+                                </button>
+                              </div>
+                              <pre style={{
+                                background: '#1a1a1a',
+                                color: '#a9b1d6',
+                                padding: '12px',
                                 borderRadius: 8,
-                                background: C.white,
-                                cursor: 'pointer',
-                                fontSize: 12,
-                                fontWeight: 500,
-                                fontFamily: C.body,
-                                color: C.onSurfVar
-                              }}
-                            >
-                              Copy
-                            </button>
+                                fontFamily: C.mono,
+                                fontSize: 11,
+                                overflowX: 'auto',
+                                margin: 0
+                              }}>{streamableSnippet}</pre>
+                            </div>
+
+                            {/* Streamable HTTP URL Input Row */}
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                              <label style={{ fontSize: 11, fontFamily: C.mono, color: C.outline }}>STREAMABLE HTTP URL</label>
+                              <div style={{ display: 'flex', gap: 8 }}>
+                                <input
+                                  type="text"
+                                  readOnly
+                                  value={streamableUrlValue}
+                                  style={{
+                                    flex: 1,
+                                    padding: '10px 14px',
+                                    borderRadius: 8,
+                                    border: `1px solid ${C.outlineVar}66`,
+                                    background: C.white,
+                                    fontFamily: C.mono,
+                                    fontSize: 12,
+                                    color: C.onSurf,
+                                    outline: 'none'
+                                  }}
+                                />
+                                <button
+                                  onClick={() => {
+                                    navigator.clipboard.writeText(streamableUrlValue);
+                                    alert('Streamable HTTP URL copied to clipboard!');
+                                  }}
+                                  style={{
+                                    padding: '0 12px',
+                                    border: `1px solid ${C.outlineVar}66`,
+                                    borderRadius: 8,
+                                    background: C.white,
+                                    cursor: 'pointer',
+                                    fontSize: 12,
+                                    fontWeight: 500,
+                                    fontFamily: C.body,
+                                    color: C.onSurfVar
+                                  }}
+                                >
+                                  Copy
+                                </button>
+                              </div>
+                            </div>
+                          </div>
+
+                          {/* Legacy SSE URL Input Row */}
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                            <label style={{ fontSize: 11, fontFamily: C.mono, color: C.outline }}>Legacy SSE</label>
+                            <div style={{ display: 'flex', gap: 8 }}>
+                              <input
+                                type="text"
+                                readOnly
+                                value={mcpConnectionUrl}
+                                style={{
+                                  flex: 1,
+                                  padding: '10px 14px',
+                                  borderRadius: 8,
+                                  border: `1px solid ${C.outlineVar}66`,
+                                  background: C.white,
+                                  fontFamily: C.mono,
+                                  fontSize: 12,
+                                  color: C.onSurf,
+                                  outline: 'none'
+                                }}
+                              />
+                              <button
+                                onClick={() => {
+                                  navigator.clipboard.writeText(mcpConnectionUrl);
+                                  alert('SSE connection URL copied to clipboard!');
+                                }}
+                                style={{
+                                  padding: '0 12px',
+                                  border: `1px solid ${C.outlineVar}66`,
+                                  borderRadius: 8,
+                                  background: C.white,
+                                  cursor: 'pointer',
+                                  fontSize: 12,
+                                  fontWeight: 500,
+                                  fontFamily: C.body,
+                                  color: C.onSurfVar
+                                }}
+                              >
+                                Copy
+                              </button>
+                            </div>
                           </div>
                         </div>
 
