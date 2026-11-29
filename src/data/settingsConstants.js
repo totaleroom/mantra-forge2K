@@ -7,15 +7,28 @@ export function isSuperAdmin(user) {
   return user.role === 'admin' || SUPERADMIN_EMAILS.includes((user.email || '').toLowerCase());
 }
 
+/** Human-readable role label — single source for the settings identity card. */
+export function getRoleLabel(access) {
+  const a = access || {};
+  if (a.superadmin) return 'Superadmin';
+  if (a.isTeamTier) return 'Team';
+  return 'Free';
+}
+
 /** Resolve settings navigation access from session + billing tier. */
+/**
+ * @param {{ user?: { role?: string, email?: string, subscriptionTier?: string, memberType?: string } | null, billingTier?: string }} [opts]
+ */
 export function getSettingsAccess({ user, billingTier = 'free' } = {}) {
   const superadmin = isSuperAdmin(user);
   const tier = superadmin ? 'admin' : billingTier;
   const isTeamTier = superadmin || tier === 'team' || tier === 'admin';
   const isMemberTier = !superadmin && tier === 'free';
+  const roleLabel = getRoleLabel({ superadmin, isTeamTier });
 
   return {
     superadmin,
+    roleLabel,
     billingTier: tier,
     isMemberTier,
     isTeamTier,
@@ -185,11 +198,11 @@ export const SETTINGS_SECTIONS = [
   },
   {
     id: 'integrations',
-    label: 'Integrations',
+    label: 'Integrations & MCP',
     teamOnly: true,
     tabs: [
       { id: 'developer', label: 'Backend connection', icon: '🌐', description: 'API base URL & connectivity (Team)' },
-      { id: 'mcp', label: 'MCP server', icon: '🔌', description: 'Agent runtime bridge (Team)' },
+      { id: 'mcp', label: 'MCP server — generate token', icon: '🔌', description: 'Agent runtime bridge (Team)' },
     ],
   },
   {
@@ -205,7 +218,8 @@ export const SETTINGS_SECTIONS = [
   },
   {
     id: 'superadmin',
-    label: 'Superadmin',
+    label: 'Admin panel',
+    subtitle: 'Telemetry, users, workspaces, prompts, flags',
     adminOnly: true,
     tabs: [
       { id: 'admin', label: 'Admin console', icon: '🛠️', description: 'Telemetry, prompts, tier limits' },

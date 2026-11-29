@@ -19,6 +19,8 @@ Landing, pricing UI, and Polar checkout surface **Free** and **Team** only (`src
 
 `admin@mantra.com` and emails in `SUPERADMIN_EMAILS` bypass all gates (`role === 'admin'` or whitelist). Emergency bypass: `Ctrl+Shift+A`. This is operational access, not a plan customers purchase.
 
+> **Discoverability (superadmin):** MCP is under **Settings → Integrations & MCP → MCP server — generate token**; the admin panel is under **Settings → Admin panel → Admin console**. Both entries are hidden for free accounts in the UI, but the server-side tier gate remains authoritative — hiding a menu item is presentation only and does not grant or revoke access (see the MCP gate note below).
+
 ## Free tier — exact file keys (`FREE_FILE_KEYS`)
 
 | Key | Typical path | Description |

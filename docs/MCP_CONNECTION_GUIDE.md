@@ -4,6 +4,14 @@
 
 ---
 
+## Finding MCP in the UI
+
+For a superadmin, MCP lives under **Settings → Integrations & MCP → MCP server — generate token**. Open that page and click **Generate MCP Key** to create a token, then pass it in the `x-mcp-token` header below. The admin panel is under **Settings → Admin panel → Admin console**. Both entries are hidden for free accounts in the UI, but the server-side tier gate remains authoritative — hiding a menu item does not grant or revoke access.
+
+> New clients: use Streamable HTTP — `"type": "http"`, URL `/api/mcp/http`, token in the `x-mcp-token` header. The legacy SSE examples below still work for this release.
+
+---
+
 ## ✅ Streamable HTTP (recommended)
 
 Connect with `"type": "http"` to `/api/mcp/http` and pass your MCP token in the `x-mcp-token` header. Get the token from `GET /api/user/mcp-token`, which returns `mcpToken` and `streamableUrl`; the URL contains **no token**, so never append `?token=`.

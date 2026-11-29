@@ -6,6 +6,7 @@ import {
   DEF_DEV_FLAGS,
   isSuperAdmin,
   getSettingsAccess,
+  getRoleLabel,
   canAccessSettingsTab,
 } from '../../data/settingsConstants';
 import { loadDevFlagsFromStorage, saveDevFlagsToStorage, normalizeDevFlags } from '../../lib/devFlags';
@@ -771,6 +772,15 @@ export default function SettingsModal({
     () => getSettingsAccess({ user, billingTier }),
     [user?.email, user?.role, user?.subscriptionTier, user?.memberType, billingTier],
   );
+  // Compact identity card values — derived from the same access object used by the gates.
+  const identityRoleLabel = getRoleLabel(settingsAccess);
+  const identityTier = settingsAccess.billingTier;
+  const mcpStateLabel = mcpToken ? 'Token active' : 'No token generated';
+  // Load MCP state on open so the identity card never reports a false
+  // "No token generated" before the MCP tab has been visited.
+  useEffect(() => {
+    if (settingsAccess.canIntegrations) fetchMcpConfig();
+  }, [settingsAccess.canIntegrations]);
   const { refresh: refreshAppSettings, tierFeatures: runtimeTierFeatures } = useAppSettings();
 
   // Private Superadmin VPS and Coolify Configuration states
@@ -1617,6 +1627,69 @@ export default function SettingsModal({
           {activeTab === 'details' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 24, flex: 1 }} className="fi">
               <h3 style={{ fontFamily: C.head, fontSize: 24, fontWeight: 700, color: C.navy, marginBottom: 8 }}>Account Details</h3>
+
+              {/* Identity / role card — makes role, tier and MCP token state findable in one glance. */}
+              <div
+                data-settings-identity
+                style={{
+                  background: C.surfLow,
+                  border: `1px solid ${C.outlineVar}44`,
+                  borderRadius: 12,
+                  padding: 16,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 12,
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+                  <span style={{ fontFamily: C.mono, fontSize: 10, letterSpacing: '0.1em', color: C.outline, textTransform: 'uppercase' }}>
+                    Your access
+                  </span>
+                  <span style={{
+                    fontFamily: C.mono,
+                    fontSize: 10,
+                    fontWeight: 700,
+                    background: `${C.orange}14`,
+                    color: C.orange,
+                    border: `1px solid ${C.orange}33`,
+                    borderRadius: 9999,
+                    padding: '3px 10px',
+                  }}>
+                    {identityRoleLabel}
+                  </span>
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 12 }}>
+                  <div>
+                    <div style={{ fontFamily: C.mono, fontSize: 10, color: C.outline }}>EMAIL</div>
+                    <div style={{ fontSize: 12, color: C.onSurf, marginTop: 3, wordBreak: 'break-word' }}>{user.email || '—'}</div>
+                  </div>
+                  <div>
+                    <div style={{ fontFamily: C.mono, fontSize: 10, color: C.outline }}>ROLE</div>
+                    <div style={{ fontSize: 12, color: C.onSurf, marginTop: 3, fontWeight: 600 }}>{identityRoleLabel}</div>
+                  </div>
+                  <div>
+                    <div style={{ fontFamily: C.mono, fontSize: 10, color: C.outline }}>TIER</div>
+                    <div style={{ fontSize: 12, color: C.onSurf, marginTop: 3, textTransform: 'capitalize' }}>{identityTier}</div>
+                  </div>
+                  <div>
+                    <div style={{ fontFamily: C.mono, fontSize: 10, color: C.outline }}>MCP TOKEN</div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 3, flexWrap: 'wrap' }}>
+                      <span style={{ width: 7, height: 7, borderRadius: '50%', background: mcpToken ? C.green : C.outline, flexShrink: 0 }} />
+                      <span style={{ fontSize: 12, color: C.onSurfVar }}>{mcpStateLabel}</span>
+                      {settingsAccess.canIntegrations && (
+                        <button
+                          type="button"
+                          onClick={() => setActiveTab('mcp')}
+                          style={{ background: 'none', border: 'none', color: C.orange, cursor: 'pointer', fontFamily: C.mono, fontSize: 10, padding: 0 }}
+                        >
+                          Open MCP server →
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              </div>
+
               <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
                 <div>
                   <label style={{ fontFamily: C.mono, fontSize: 10, color: C.outline, letterSpacing: '0.05em' }}>FULL NAME</label>
@@ -1631,7 +1704,7 @@ export default function SettingsModal({
                 <div>
                   <label style={{ fontFamily: C.mono, fontSize: 10, color: C.outline, letterSpacing: '0.05em' }}>ROLE ACCESS</label>
                   <div style={{ fontSize: 12, fontFamily: C.mono, color: C.orange, marginTop: 4, textTransform: 'uppercase', fontWeight: 600 }}>
-                    {user.role === 'admin' ? 'Superadmin' : (user.role || 'member')}
+                    {identityRoleLabel}
                   </div>
                 </div>
                 <div style={{ borderBottom: `1px solid ${C.outlineVar}33` }} />
@@ -2602,28 +2675,31 @@ export default function SettingsModal({
                     {!mcpToken ? (
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 12, alignItems: 'flex-start' }}>
                         <p style={{ fontSize: 12, color: C.onSurfVar, margin: 0 }}>
-                          You have not generated an MCP API token yet. Generate one below to enable connections.
+                          You have not generated an MCP API token yet. Generate one now to enable agent connections.
                         </p>
                         <button
+                          type="button"
                           onClick={handleGenerateMcpToken}
                           disabled={generatingToken}
+                          aria-label="Generate MCP token"
                           style={{
-                            background: C.navy,
+                            background: C.orange,
                             color: '#ffffff',
                             border: 'none',
                             borderRadius: 8,
                             padding: '10px 20px',
                             fontSize: 12,
-                            fontWeight: 600,
+                            fontWeight: 700,
                             cursor: generatingToken ? 'default' : 'pointer',
                             display: 'flex',
                             alignItems: 'center',
                             gap: 8,
+                            boxShadow: '0 4px 14px rgba(255, 68, 0, 0.2)',
                             transition: 'all 0.15s'
                           }}
                           className="hv-lift"
                         >
-                          {generatingToken ? <Spin size={12} /> : '🔌'} Generate MCP Key
+                          {generatingToken ? <Spin size={12} /> : '🔑'} Generate MCP token now
                         </button>
                       </div>
                     ) : (
