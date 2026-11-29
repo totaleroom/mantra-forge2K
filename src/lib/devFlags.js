@@ -1,4 +1,4 @@
-import { DEF_DEV_FLAGS } from '../data/settingsConstants';
+import { DEF_DEV_FLAGS } from '../data/settingsConstants.js';
 
 const STORAGE_KEY = 'mantra-dev-flags';
 const CHANGE_EVENT = 'mantra-dev-flags-changed';
