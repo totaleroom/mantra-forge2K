@@ -72,8 +72,8 @@ Panels: `HealthMonitorPanel`, `WorkspaceOverviewPanel`, `WorkspaceAuditPanel` (s
 
 ## MCP integration flow
 
-1. **Team** user connects AI tool to `GET http://localhost:3000/api/mcp` (SSE)
-2. Token: user `mcpToken` or session auth
+1. Eligible user (superadmin/team/pro; Free only when an operator sets `MCP_ALLOW_FREE=true`) calls `GET /api/user/mcp-token` → `{ mcpToken, streamableUrl }`. `streamableUrl` is `http://localhost:3000/api/mcp/http` with **no token in the URL**.
+2. Connect the AI tool to **Streamable HTTP** at `/api/mcp/http` (`"type": "http"` in the client config), sending `mcpToken` as the `x-mcp-token` header. `/api/mcp` (SSE) remains a legacy alias/tool-call endpoint for this release.
 3. `POST /api/mcp/active-pack` syncs browser pack → server store (per user)
 4. MCP tools read active pack resources (`mantra://project/...`)
 5. `generate_mantra_pack` uses per-user semaphore (`server/lib/concurrency/semaphore.ts`)

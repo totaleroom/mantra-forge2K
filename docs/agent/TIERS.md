@@ -40,11 +40,13 @@ When `billingTier === 'team'` (or superadmin), `tierFileGate.js` allows the full
 | Tag pills / Golden Paths / Ayu | ❌ | ✅ |
 | LLM AI Pick (`canRunLlmTagPick`) | ❌ | ✅ (requires `goldenPaths` feature flag) |
 | Heuristic stack preview (`stackResolver`) | ✅ | ✅ |
-| MCP console (`/api/mcp`) | ❌ | ✅ |
+| MCP console (`/api/mcp/http`; legacy `/api/mcp`) | ❌ | ✅ |
 | Pack history (3-day) | local only | ✅ |
 | Self-learning harness (`harness_ts`) | ❌ | ✅ |
 | Telemetry CI (`infra_cicd`) | ❌ | ✅ |
 | Cost optimizer RAG (`rag_ts`) | ❌ | ✅ |
+
+> **MCP transport & gate:** `/api/mcp/http` is Streamable HTTP authenticated with the `x-mcp-token` header; `/api/mcp` stays a legacy SSE/tool-call alias for this release. Superadmin, team and pro are eligible by default; a self-hosted operator can widen access to Free with `MCP_ALLOW_FREE=true`.
 
 Engine runtime (token limits, MCP allowances) uses **two buckets** in `DEF_DEV_FLAGS`: `free` and `team`. Paid users resolve to the `team` bucket (`src/lib/devFlags.js` → `resolveDevFlagTier`).
 
