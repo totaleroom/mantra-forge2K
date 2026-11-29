@@ -6,7 +6,7 @@ import { dash } from "@better-auth/infra";
 import { devStore } from "./lib/dev-store.js";
 import nodemailer from "nodemailer";
 
-dotenv.config();
+dotenv.config({ quiet: true });
 
 export const prisma = new PrismaClient();
 

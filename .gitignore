@@ -47,3 +47,6 @@ dist-server/
 
 # Foreign/vendored project clones used only for local reference
 termul_temp/
+
+# Ephemeral curl cookie jars
+.tmp-cookies.txt
